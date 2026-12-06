@@ -19,6 +19,7 @@ from .snapping import SnapEngine, SnapSettings
 from .snap_presentation import SnapPresentation
 from .notice import SketchNotice
 from .profile_panel import ProfilePanel
+from .reference_image import ReferenceImageTool
 
 log = logging.getLogger(__name__)
 TITLES = {"point": "Point", "line": "Ligne", "rectangle": "Rectangle", "circle": "Cercle", "arc": "Arc par centre",
@@ -57,6 +58,7 @@ class SketchEditSession:
         self.profile_panel = None
         self.corner_panel = None
         self.checking_profiles = False
+        self.reference_image = ReferenceImageTool(self)
 
     def is_valid(self, document):
         obj = document.objects.get(self.object_id)
@@ -83,6 +85,7 @@ class SketchEditSession:
         self.context_title = QLabel("Esquisse")
         self.context_title.setProperty("role","panelTitle")
         layout.addWidget(self.context_title)
+        layout.addWidget(self.reference_image.create_panel(widget))
         self.polygon_options = QWidget(widget)
         options = QHBoxLayout(self.polygon_options)
         options.addWidget(QLabel("Côtés"))
@@ -146,6 +149,7 @@ class SketchEditSession:
     def attach(self, surface):
         self.surface, self.document = surface, surface.document
         self.renderer = SketchPresentation(surface, preview=True)
+        self.reference_image.attach(surface)
         prefs = surface.preferences
         self.notice = SketchNotice(surface.widget,prefs.theme)
         self.snap_settings = SnapSettings(prefs.sketch_snapping, prefs.sketch_inference, prefs.sketch_grid, prefs.sketch_grid_step)
@@ -156,13 +160,14 @@ class SketchEditSession:
         surface.connect("view_changed", self.view_changed)
         self.interaction = EntityInteraction(self)
         self.view_tools = ViewTools(self)
-        surface.connect("double_clicked", self.view_tools.double_clicked)
+        surface.connect("double_clicked", self.double_clicked)
         surface.connect("pressed", self.pressed)
         surface.connect("released", self.released)
         surface.connect("gesture_canceled", self.pointer_canceled)
         self.interaction.refresh()
 
     def pointer_canceled(self):
+        self.reference_image.cancel_drag()
         if self.view_tools is not None and self.view_tools.drag is not None:
             self.view_tools.drag = None
             self.view_tools.clear_preview()
@@ -178,6 +183,7 @@ class SketchEditSession:
 
     def detach(self):
         # Called while the native context is alive, before the host restores 3D.
+        self.reference_image.detach()
         self.close_corner()
         if self.notice is not None:
             self.notice.hide()
@@ -205,6 +211,7 @@ class SketchEditSession:
                 self.selection_changed()
 
     def select_tool(self, tool):
+        self.reference_image.stop()
         self.close_corner()
         self.checking_profiles = False
         if self.view_tools is not None:
@@ -232,7 +239,10 @@ class SketchEditSession:
         self.selection_changed()
 
     def cancel_operation(self):
-        if self.corner_panel is not None:
+        if self.reference_image.editing:
+            self.reference_image.stop()
+            self._feedback()
+        elif self.corner_panel is not None:
             self.close_corner()
         elif self.checking_profiles:
             self.checking_profiles = False
@@ -281,6 +291,8 @@ class SketchEditSession:
         self.selection_changed()
 
     def pressed(self, x, y):
+        if self.reference_image.press(x, y):
+            return
         if self.corner_panel is not None:
             self.corner_panel.pick(x, y)
             return
@@ -303,6 +315,8 @@ class SketchEditSession:
             self.surface.detect(x, y)
             return
         self.pointer = (x, y)
+        if self.reference_image.move(x, y):
+            return
         self.draft.current = self.resolve(x, y) if self.draft.tool is not None else self._project(x, y)
         if self.draft.current is None:
             self.error = NO_SUPPORT_HIT
@@ -315,6 +329,7 @@ class SketchEditSession:
         self._render()
 
     def view_changed(self):
+        self.reference_image.draw()
         if self.view_tools is not None:
             self.view_tools.position_toolbar()
         if self.surface is not None and self.surface.presentation is not None:
@@ -339,6 +354,8 @@ class SketchEditSession:
         self._render()
 
     def released(self, x, y, dragged):
+        if self.reference_image.release(x, y, dragged):
+            return
         if self.corner_panel is not None:
             return
         if self.draft.tool is None and self.view_tools is not None and self.view_tools.released(x, y, dragged):
@@ -477,6 +494,8 @@ class SketchEditSession:
     def clicked(self, x, y, *, rectangle=False):
         if self.surface is None or self.surface.closed:
             return
+        if self.reference_image.editing:
+            return
         if self.corner_panel is not None:
             return
         if self.draft.tool is None:
@@ -506,6 +525,10 @@ class SketchEditSession:
             self.error = f"Dessin non validé : {exc}"
         self.state = self.draft.state
         self._render()
+
+    def double_clicked(self, x, y):
+        if not self.reference_image.editing and self.view_tools is not None:
+            self.view_tools.double_clicked(x, y)
 
     def _commit_draft(self, entities, point):
         self.validate_native(entities)
@@ -580,6 +603,8 @@ class SketchEditSession:
                                       "Relations — sélectionner dans la vue · Ctrl : deuxième référence · choisir une relation verte.")
         if self.checking_profiles:
             self.instructions.setText("Choisir un défaut dans la liste pour repérer ses entités. Échap ou cliquer dans la vue pour revenir à l’édition.")
+        if self.reference_image.editing:
+            self.instructions.setText("Glisser l’image pour la déplacer · carrés : redimensionner · rond : pivoter · Échap : reprendre le dessin.")
         values = []
         if self.surface is not None:
             length = self.surface.units.format_length
@@ -638,6 +663,7 @@ class SketchEditSession:
                 if self.view_tools is not None and self.view_tools.mode == "dimension":
                     self.interaction.set_selected(())
         self._revision = obj.revision
+        self.reference_image.refresh()
         if self.details is not None:
             self.details.setText(f"{obj.name}\nSupport : {self.workplane.name}\n{len(obj.sketch.entities)} entité(s)")
         self.state = self.draft.state
@@ -663,5 +689,6 @@ class SketchEditSession:
 
     def finish_edit(self, document):
         obj = document.objects.get(self.object_id)
-        if self.created and obj is not None and not obj.sketch.all_entities and not obj.sketch.constraints:
+        if (self.created and obj is not None and not obj.sketch.all_entities and not obj.sketch.constraints
+                and obj.sketch.reference_image is None):
             document.remove(obj.id)

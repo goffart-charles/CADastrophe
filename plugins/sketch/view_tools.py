@@ -99,6 +99,7 @@ class ViewTools:
                          for key in self.session.interaction.selected]
 
     def start(self, dimension=False):
+        self.session.reference_image.stop()
         self.session.checking_profiles = False
         external = dict(self.external)
         selected = list(self.refs) or [Reference(key, "position" if type(self.sketch.entity(key)) is Point else "entity")

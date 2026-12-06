@@ -1,9 +1,14 @@
-"""Sketch v8: associative pattern recipes; derived occurrences are not stored."""
+"""Sketch recipes with associative patterns and an optional embedded reference image."""
+from base64 import b64decode, b64encode
+from binascii import Error as Base64Error
 from dataclasses import fields
 
 from cadastrophe.geometry import Vec3, WorkPlane
 from cadastrophe.plugin_api import ObjectCodec, ObjectType, SceneObject
-from .model import Arc, Circle, PlaneSupport, Point, Segment, Sketch, Vec2, finite, ExternalGeometry
+from .model import (
+    Arc, Circle, PlaneSupport, Point, Segment, Sketch, Vec2, finite, ExternalGeometry,
+    ReferenceImage, MAX_REFERENCE_IMAGE_BYTES,
+)
 from .objects import SketchObject
 from .entity_codec import _fields, _encode_entity, _decode_entity
 from .constraints import encode as encode_constraint, decode as decode_constraint
@@ -47,7 +52,8 @@ def encode(obj):
                              frame=dict(name=frame.name, origin=list(frame.origin.tuple()),
                                         u=list(frame.u.tuple()), v=list(frame.v.tuple()))),
                 entities=[_encode_entity(entity) for entity in obj.sketch.source_entities],
-                patterns=[_encode_pattern(p) for p in obj.sketch.patterns],
+                 patterns=[_encode_pattern(p) for p in obj.sketch.patterns],
+                 reference_image=_encode_image(obj.sketch.reference_image),
                 constraints=[encode_constraint(c) for c in obj.sketch.constraints],
                 external=[dict(body_id=e.body_id, revision=e.revision, topology=e.topology, index=e.index,
                                geometry=_encode_entity(e.geometry), producer_id=e.producer_id,
@@ -55,7 +61,7 @@ def encode(obj):
 
 
 def decode(base, data):
-    _fields(data, "support entities constraints external patterns")
+    _fields(data, "support entities constraints external patterns reference_image")
     if base.kind is not ObjectType.FEATURE or base.shape is not None:
         raise ValueError("Une esquisse est un objet logique sans B-Rep.")
     support = data["support"]
@@ -75,7 +81,8 @@ def decode(base, data):
                                  support["producer_id"], decode_reference(support["reference"]), _decode_plane(support["attachment"])),
                     tuple(_decode_entity(entity) for entity in entities), id=base.id,
                     constraints=_decode_constraints(data["constraints"]), external=_decode_external(data["external"]),
-                    patterns=_decode_patterns(data["patterns"]))
+                    patterns=_decode_patterns(data["patterns"]),
+                    reference_image=_decode_image(data["reference_image"]))
     return SketchObject(**{item.name: getattr(base, item.name) for item in fields(SceneObject)}, sketch=sketch)
 
 
@@ -139,5 +146,36 @@ def remap_sketch(data, id_map):
     return result
 
 
-CODEC = ObjectCodec(TYPE_ID, SketchObject, 8, encode, decode, validate_references=validate_references,
-                    clipboard_references=recipe_references, clipboard_remap=remap_sketch)
+def _encode_image(image):
+    return None if image is None else dict(png=b64encode(image.png).decode("ascii"),
+        center=[image.center.u, image.center.v], width=image.width, angle=image.angle)
+
+
+def _decode_image(data):
+    if data is None:
+        return None
+    _fields(data, "png center width angle")
+    value = data["png"]
+    if type(value) is not str or len(value) > 4*((MAX_REFERENCE_IMAGE_BYTES+2)//3):
+        raise ValueError("Image de référence invalide ou trop volumineuse.")
+    try:
+        png = b64decode(value, validate=True)
+    except (Base64Error, ValueError) as exc:
+        raise ValueError("Image de référence invalide.") from exc
+    from .entity_codec import _vec2
+    image = ReferenceImage(png, _vec2(data["center"]), data["width"], data["angle"])
+    from PySide6.QtGui import QImage
+    if QImage.fromData(png, "PNG").isNull():
+        raise ValueError("Image de référence PNG illisible.")
+    return image
+
+
+def migrate_sketch(version, data):
+    if version != 8:
+        raise ValueError(f"Version du type {TYPE_ID} non prise en charge : {version}.")
+    _fields(data, "support entities constraints external patterns")
+    return dict(data, reference_image=None)
+
+
+CODEC = ObjectCodec(TYPE_ID, SketchObject, 9, encode, decode, validate_references=validate_references,
+                    clipboard_references=recipe_references, clipboard_remap=remap_sketch, migrate=migrate_sketch)

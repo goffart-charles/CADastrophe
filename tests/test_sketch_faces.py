@@ -110,15 +110,31 @@ def test_changed_deleted_and_invalid_face_support_is_unresolved_without_reattach
     assert "corps absent" in support_status(obj, doc.objects)
 
 
-def test_codec_refuses_old_and_future_versions(tmp_path):
+def test_codec_refuses_unsupported_old_and_future_versions():
     doc = new_document()
     obj = create_sketch(doc, next(iter(doc.objects)))
     types = registry()
     extension, _ = types.encode(obj)
-    for version in (1, CODEC.version-1, CODEC.version+1):
+    for version in (1, 7, CODEC.version+1):
         extension["version"] = version
         with pytest.raises(ValueError, match="Version du type"):
             types.decode(obj, extension)
+
+
+def test_codec_migrates_a_v8_sketch_without_reference_image():
+    doc = new_document()
+    obj = create_sketch(doc, next(iter(doc.objects)))
+    add_entity(doc, obj.id, Point(Vec2(1, 2)))
+    obj = doc.objects[obj.id]
+    types = registry()
+    extension, _ = types.encode(obj)
+    extension["version"] = 8
+    with pytest.raises(ValueError, match="Champs d’esquisse"):
+        types.decode(obj, extension)  # A v9 payload mislabeled as v8 is corrupt.
+    extension["data"].pop("reference_image")
+    restored, _ = types.decode(obj, extension)
+    assert restored.sketch == obj.sketch
+    assert restored.sketch.reference_image is None
 
 
 @pytest.mark.parametrize("index", [True, 0, -1, 1.5, "1"])

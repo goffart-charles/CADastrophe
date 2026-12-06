@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from math import cos, hypot, isfinite, pi, sin
+from struct import unpack_from
 from typing import ClassVar, TypeAlias
 from uuid import UUID, uuid4
 
@@ -35,6 +36,47 @@ class Vec2:
     def __post_init__(self):
         finite(self.u)
         finite(self.v)
+
+
+MAX_REFERENCE_IMAGE_BYTES = 1024 * 1024
+MAX_REFERENCE_IMAGE_SIDE = 2048
+
+
+@dataclass(frozen=True)
+class ReferenceImage:
+    """An embedded image placed in sketch coordinates, never a profile entity."""
+    png: bytes = field(repr=False)
+    center: Vec2
+    width: float
+    angle: float = 0.
+
+    def __post_init__(self):
+        if (type(self.png) is not bytes or not 33 <= len(self.png) <= MAX_REFERENCE_IMAGE_BYTES
+                or not self.png.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+                or not all(0 < n <= MAX_REFERENCE_IMAGE_SIDE for n in self.pixel_size)):
+            raise ValueError("Image de référence PNG invalide ou trop volumineuse.")
+        vector(self.center)
+        finite(self.width)
+        finite(self.angle)
+        if not 1e-6 <= self.width <= 1e6:
+            raise ValueError("Largeur d’image hors limites.")
+
+    @property
+    def pixel_size(self):
+        return unpack_from(">II", self.png, 16)
+
+    @property
+    def aspect(self):
+        width, height = self.pixel_size
+        return height / width
+
+    def at(self, u, v):
+        c, s = cos(self.angle), sin(self.angle)
+        return Vec2(self.center.u + u*c - v*s, self.center.v + u*s + v*c)
+
+    def corners(self):
+        u, v = self.width/2, self.width*self.aspect/2
+        return tuple(self.at(x*u, y*v) for x, y in ((-1, 1), (1, 1), (1, -1), (-1, -1)))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -274,6 +316,8 @@ class Sketch:
     constraints: tuple = ()
     external: tuple[ExternalGeometry, ...] = ()
     patterns: tuple = ()
+    # Visual data must not enter the geometric prefix fingerprint.
+    reference_image: ReferenceImage | None = field(default=None, kw_only=True, repr=False)
     # Disposable materialization, never encoded. Carried by replace so a count
     # reduction removes previous occurrences rather than baking stale copies.
     _generated_ids: tuple[str, ...] = field(default=(), kw_only=True, repr=False, compare=False)
@@ -282,6 +326,8 @@ class Sketch:
         valid_id(self.id)
         if not isinstance(self.support, PlaneSupport):
             raise ValueError("Un support de plan est requis.")
+        if self.reference_image is not None and type(self.reference_image) is not ReferenceImage:
+            raise ValueError("Image de référence invalide.")
         # Copy mutable input; the snapshot cannot be mutated behind undo's back.
         entities = tuple(self.entities)
         if any(type(entity) not in ENTITY_TYPES for entity in entities):
@@ -317,7 +363,7 @@ class Sketch:
     def independent(self, entities, *, constraints=(), external=()):
         """A local working subset for solvers and native presentations only."""
         return replace(self, entities=tuple(entities), constraints=constraints, external=external,
-                       patterns=(), _generated_ids=())
+                       patterns=(), _generated_ids=(), reference_image=None)
 
     def require_editable(self, entity_ids):
         entity_ids = set(entity_ids)
