@@ -203,6 +203,8 @@ class ExtrusionFeature(ConstructionFeature):
             raise ValueError("Description de fonction invalide.")
         if self.operation is not Operation.CUT and self.parameters.end_condition != "blind":
             raise ValueError("À travers tout est réservé aux enlèvements de matière.")
+        if self.operation is Operation.CUT and self.parameters.start_offset:
+            raise ValueError("Le départ décalé est réservé aux ajouts par extrusion.")
         if self.operation is Operation.BOSS and not self.parameters.merge_result:
             raise ValueError("Un bossage dans un corps exige la fusion ; utiliser new_body sinon.")
         if self.operation not in (Operation.NEW_BODY, Operation.BOSS, Operation.CUT):

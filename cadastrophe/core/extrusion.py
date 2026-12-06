@@ -64,16 +64,18 @@ def validate_options(depth, reversed=False, tolerance=1e-7):
     return None
 
 
-def extrude_face(face, depth, *, reversed=False, tolerance=1e-7, trace=None):
+def extrude_face(face, depth, *, reversed=False, start_offset=0., tolerance=1e-7, trace=None):
     """Return a checked single solid along the face's oriented plane normal.
 
     The input must be one bounded planar face, typically produced by X2. Multiple
     regions must be selected/split explicitly by the caller; no compound input
-    is accepted. A reversed extrusion changes the translation, never its sketch.
+    is accepted. The signed start offset is measured along the extrusion direction.
     """
     error = validate_options(depth, reversed, tolerance)
     if error is not None:
         return error
+    if type(start_offset) not in (int, float) or not -float("inf") < start_offset < float("inf"):
+        return failure("invalid_offset", "Le décalage du départ doit être une longueur finie.")
 
     from OCC.Core.Bnd import Bnd_Box
     from OCC.Core.BRep import BRep_Tool
@@ -89,7 +91,8 @@ def extrude_face(face, depth, *, reversed=False, tolerance=1e-7, trace=None):
     from OCC.Core.TopExp import topexp
     from OCC.Core.TopTools import TopTools_IndexedMapOfShape
     from OCC.Core.TopoDS import TopoDS_Shape, topods
-    from OCC.Core.gp import gp_Pnt, gp_Vec
+    from OCC.Core.gp import gp_Pnt, gp_Trsf, gp_Vec
+    from OCC.Core.TopLoc import TopLoc_Location
 
     def items(shape, kind):
         mapping = TopTools_IndexedMapOfShape()
@@ -120,8 +123,13 @@ def extrude_face(face, depth, *, reversed=False, tolerance=1e-7, trace=None):
         normal = surface.Plane().Axis().Direction()
         sign = (-1 if face.Orientation() == TopAbs_REVERSED else 1) * (-1 if reversed else 1)
         translation = tuple(sign*depth*value for value in normal.Coord())
-        if not all(isfinite(value + translation[index % 3]) for index, value in enumerate(coordinates)):
+        shift = tuple(sign*start_offset*value for value in normal.Coord())
+        if not all(isfinite(value + displacement)
+                   for index, value in enumerate(coordinates)
+                   for displacement in (shift[index % 3], shift[index % 3] + translation[index % 3])):
             return failure("numerical_error", "La profondeur dépasse les coordonnées natives représentables.")
+        if start_offset and depth <= 8*ulp(max(abs(value + shift[index % 3]) for index, value in enumerate(coordinates))):
+            return failure("depth_precision", "La profondeur est trop faible à la position du départ décalé.")
         # A nearby origin stabilizes mass integration for translated profiles.
         center = gp_Pnt(*(coordinates[index]/2 + coordinates[index+3]/2 for index in range(3)))
         area_properties = GProp_GProps(center)
@@ -137,6 +145,12 @@ def extrude_face(face, depth, *, reversed=False, tolerance=1e-7, trace=None):
         shape = builder.Shape()
         if not isinstance(shape, TopoDS_Shape) or shape.IsNull():
             return failure("null_result", "La construction a produit un résultat vide.")
+        location = None
+        if start_offset:
+            transform = gp_Trsf()
+            transform.SetTranslation(gp_Vec(*shift))
+            location = TopLoc_Location(transform)
+            shape = shape.Moved(location)
         if shape.ShapeType() != TopAbs_SOLID or len(items(shape, TopAbs_SOLID)) != 1:
             return failure("solid_count", "L'extrusion doit produire exactement un solide, sans compound ni composant masqué.")
         solid = topods.Solid(shape)
@@ -145,7 +159,8 @@ def extrude_face(face, depth, *, reversed=False, tolerance=1e-7, trace=None):
         shells = items(solid, TopAbs_SHELL)
         if not shells or any(not BRep_Tool.IsClosed(topods.Shell(shell)) for shell in shells):
             return failure("open_solid", "Le solide extrudé n'est pas entièrement fermé.")
-        volume_properties = GProp_GProps(center)
+        volume_center = center.Translated(gp_Vec(*shift)) if location is not None else center
+        volume_properties = GProp_GProps(volume_center)
         brepgprop.VolumeProperties(solid, volume_properties, True)
         volume = volume_properties.Mass()
         if not isfinite(volume) or volume <= linear_tolerance**3:
@@ -153,7 +168,7 @@ def extrude_face(face, depth, *, reversed=False, tolerance=1e-7, trace=None):
         if abs(volume - expected) > max(expected*1e-7, 64*ulp(expected)):
             # Multi-span spline boundaries require adaptive integration. Keep
             # the same geometric validation and accuracy target for all faces.
-            area_properties, volume_properties = GProp_GProps(center), GProp_GProps(center)
+            area_properties, volume_properties = GProp_GProps(center), GProp_GProps(volume_center)
             brepgprop.SurfaceProperties(face, area_properties, 1e-10)
             brepgprop.VolumeProperties(solid, volume_properties, 1e-10, True)
             area, volume = area_properties.Mass(), volume_properties.Mass()
@@ -163,7 +178,10 @@ def extrude_face(face, depth, *, reversed=False, tolerance=1e-7, trace=None):
         if abs(volume - expected) > max(expected*1e-7, 64*ulp(expected)):
             return failure("volume_mismatch", "Le volume natif ne correspond pas à l'aire du profil multipliée par la profondeur.")
         if trace is not None:
-            trace.prism(builder, face, solid)
+            if location is not None:
+                trace.prism(builder, face, solid, location=location)
+            else:
+                trace.prism(builder, face, solid)
         return ExtrusionResult(True, solid, volume=volume, expected_volume=expected,
                                translation=translation, tolerance=linear_tolerance)
     except (RuntimeError, ValueError, TypeError, ArithmeticError) as exc:

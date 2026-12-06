@@ -18,8 +18,12 @@ from cadastrophe.core.feature_model import BodyStateRef, ResultStatus
 from cadastrophe.core.feature_objects import BodyObject, SketchSourceObject
 from cadastrophe.core.operation_effects import checked_solids
 from cadastrophe.core.persistence import load_document, save_document
+from cadastrophe.core.native_naming import subshapes
+from cadastrophe.core.planar_seams import planar_partition_edges
+from plugins.modeling.extrusion_service import Extrusions
 from examples.parametric_flange import build_demo, independent_copy, mass, registry
 from plugins.sketch import commands
+from plugins.sketch.profile_service import SketchProfiles
 from test_extrusion_tool import extrusion_system
 from test_feature_edit import edit
 from test_workshop_identity import capture
@@ -51,6 +55,45 @@ def certify(model):
         if isinstance(obj, SketchSourceObject):
             assert not obj.reference_error(model.document), obj.name
     return mass(result.shape)
+
+
+@pytest.mark.parametrize("name,expected_volume", [
+    ("bride_atlas", 135122.71240384376), ("bride_atlas_variante", 172716.37261586124),
+])
+def test_atlas_fixing_tabs_have_clean_junctions_and_keep_hole_contours(name, expected_volume, tmp_path):
+    from OCC.Core.BRepAdaptor import BRepAdaptor_Curve
+    from OCC.Core.GeomAbs import GeomAbs_Circle
+    from OCC.Core.TopoDS import topods
+
+    app = QApplication.instance() or QApplication([])
+    types = registry(Extrusions(SketchProfiles()))
+    path = Path(__file__).resolve().parents[1] / "examples" / "bride_atlas" / f"{name}.cada"
+    document = load_document(path, registry=types)
+    body = next(obj for obj in document.objects.values() if isinstance(obj, BodyObject))
+
+    def verify(doc):
+        for feature in body.features:
+            state = result_at(doc, BodyStateRef(body.id, feature))
+            assert state.status is ResultStatus.READY, state.message
+        shape = checked_solids(doc.objects[body.id].shape)[0]
+        assert mass(shape) == pytest.approx(expected_volume, abs=1e-3)
+        assert not planar_partition_edges(shape)[0]
+        rims = set()
+        for edge in subshapes(shape, "Edge"):
+            curve = BRepAdaptor_Curve(topods.Edge(edge))
+            if curve.GetType() != GeomAbs_Circle:
+                continue
+            circle = curve.Circle()
+            x, y, z = circle.Location().Coord()
+            if abs(circle.Radius()-2.5) < 1e-7 and abs(abs(x)-67) < 1e-7 and abs(abs(y)-14) < 1e-7:
+                rims.add((round(x), round(y), round(z)))
+        assert rims == {(x, y, z) for x in (-67, 67) for y in (-14, 14) for z in (0, 8)}
+
+    verify(document)
+    saved = tmp_path / f"{name}.cada"
+    save_document(document, saved, registry=types)
+    verify(load_document(saved, registry=types))
+    assert app is not None
 
 
 @pytest.mark.skipif(not (os.environ.get("CADASTROPHE_DEMO_OUTPUT") or os.environ.get("CADASTROPHE_COMPLEX_DEMO_TEST") == "1"),

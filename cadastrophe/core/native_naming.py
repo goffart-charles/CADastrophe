@@ -5,7 +5,7 @@ An edge/vertex is named by its incident named faces. Existing split references
 remain ambiguous; an explicit face pick may refine its named neighborhood.
 Neither path selects the first result or the nearest face.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from hashlib import sha256
 from .topology_refs import TopologyReference
 
@@ -58,6 +58,12 @@ class NamedTopology:
     # Reconstructed old naming convention, for references saved by older builds.
     # This is an alternative complete naming, never extra face ancestry.
     legacy_faces: tuple = ()
+    # Alternative complete names for retained edges/vertices whose face
+    # neighborhood changed during an exact coplanar cleanup.
+    boundary_aliases: tuple = ()
+    # Derived footprints of the faces merged by coplanar cleanup. These can
+    # identify the original neighbor of an edge made by a later operation.
+    face_patches: tuple = ()
     _labels_cache: dict = field(default_factory=dict, init=False, repr=False, compare=False)
 
     def entries(self, *, legacy=False):
@@ -78,6 +84,24 @@ class NamedTopology:
             cached = mapping, tuple(tuple(sorted(labels)) for labels in names)
             self._labels_cache[cache_key] = cached
         mapping, names = cached
+        index = mapping.FindIndex(part)
+        return names[index-1] if index else ()
+
+    def alternate_boundaries(self, part, kind):
+        if kind == "Face" or not self.boundary_aliases:
+            return ()
+        cache_key = kind, "aliases"
+        if cache_key not in self._labels_cache:
+            from OCC.Core.TopTools import TopTools_IndexedMapOfShape
+            mapping, names = TopTools_IndexedMapOfShape(), []
+            for alias_kind, labels, boundary in self.boundary_aliases:
+                if kind == alias_kind:
+                    index = mapping.Add(boundary)
+                    if index > len(names):
+                        names.append(set())
+                    names[index-1].add(labels)
+            self._labels_cache[cache_key] = mapping, names
+        mapping, names = self._labels_cache[cache_key]
         index = mapping.FindIndex(part)
         return names[index-1] if index else ()
 
@@ -138,8 +162,9 @@ def resolve(shape, ref, topology=None):
         if len(certificates) > 1 or certificates and (ref.kind != "Face" or len(certificates) == len(ref.labels)):
             raise ValueError("Certificat de référence topologique invalide.")
         expected = set(ref.labels) - set(certificates)
-        candidates = [(p, tuple(set(topology.labels(p, ref.kind, legacy=legacy))
-                                for legacy in (False, True))) for p in parts]
+        candidates = [(p, tuple(set(labels) for labels in (
+            topology.labels(p, ref.kind), topology.labels(p, ref.kind, legacy=True),
+            *topology.alternate_boundaries(p, ref.kind)))) for p in parts]
         matches = [p for p, names in candidates if any(expected <= labels for labels in names)]
         if certificates:
             refined = []
@@ -153,7 +178,8 @@ def resolve(shape, ref, topology=None):
                     continue
             matches = refined
         if len(matches) == 1 and not any(p.IsSame(matches[0]) and expected in names for p, names in candidates):
-            raise ValueError("Référence topologique ambiguë après fusion des provenances ; réassociation nécessaire.")
+            if ref.kind != "Edge" or not _edge_matches_face_patches(shape, matches[0], topology, expected):
+                raise ValueError("Référence topologique ambiguë après fusion des provenances ; réassociation nécessaire.")
     else:
         matches = [p for p in parts if len(ref.geometry) == len(descriptor(p, ref.kind))
                    and max(abs(a-b) for a, b in zip(ref.geometry, descriptor(p, ref.kind))) < 1e-7]
@@ -161,6 +187,56 @@ def resolve(shape, ref, topology=None):
         what = "perdue" if not matches else "ambiguë"
         raise ValueError(f"Référence topologique {what} : {ref.kind} du producteur ; réassociation nécessaire.")
     return matches[0]
+
+
+def _edge_matches_face_patches(shape, edge, topology, expected):
+    if not topology.face_patches:
+        return False
+    neighbors = [face for face in subshapes(shape, "Face")
+                 if any(edge.IsSame(part) for part in subshapes(face, "Edge"))]
+    if len(neighbors) != 2:
+        return False
+    from OCC.Core.BRepAlgoAPI import BRepAlgoAPI_Common
+    from OCC.Core.BRepGProp import brepgprop
+    from OCC.Core.GProp import GProp_GProps
+    from .native_boolean import build_boolean
+
+    def length(part):
+        props = GProp_GProps()
+        brepgprop.LinearProperties(part, props)
+        return props.Mass()
+
+    extent = length(edge)
+    if extent <= 1e-7:
+        return False
+    # No midpoint or nearest-face fallback. A single complete footprint must
+    # contain the entire edge at each affected neighbor, not merely touch it.
+    overlaps = []
+    for face in neighbors:
+        patches = [(patch, names, old) for current, patch, names, old in topology.face_patches if current.IsSame(face)]
+        covered = []
+        for patch, names, old in patches:
+            common = build_boolean(BRepAlgoAPI_Common, edge, patch)
+            if not common.IsDone():
+                return False
+            intersection = common.Shape()
+            if not intersection.IsNull() and abs(length(intersection)-extent) <= max(1e-8, extent*1e-10):
+                covered.append((names, old))
+        overlaps.append((bool(patches), covered))
+    for legacy in (False, True):
+        names = set()
+        for face, (has_patches, covered) in zip(neighbors, overlaps):
+            if not has_patches:
+                names.update(topology.labels(face, "Face", legacy=legacy))
+                continue
+            distinct = {entry[legacy] for entry in covered}
+            if len(distinct) != 1:
+                break
+            names.update(next(iter(distinct)))
+        else:
+            if names == expected:
+                return True
+    return False
 
 
 def canonical_reference(shape, ref, topology):
@@ -185,7 +261,11 @@ def isolated_input(shape, topology, trace=None):
         raise ValueError("Impossible d'isoler la B-Rep source du calcul.")
     copied = copier.Shape()
     names = NamedTopology(tuple((label, copier.ModifiedShape(face)) for label, face in topology.faces),
-                          tuple((label, copier.ModifiedShape(face)) for label, face in topology.legacy_faces))
+                          tuple((label, copier.ModifiedShape(face)) for label, face in topology.legacy_faces),
+                          tuple((kind, labels, copier.ModifiedShape(part))
+                                for kind, labels, part in topology.boundary_aliases),
+                          tuple((copier.ModifiedShape(face), footprint, labels, old)
+                                for face, footprint, labels, old in topology.face_patches))
     if trace is not None:
         trace.known.append((copied, names))
     return copied, names
@@ -229,7 +309,7 @@ class NamingTrace:
                     ids.append(key)
         return ",".join(sorted(ids)) if ids else "geometry:"+_digest(descriptor(edge, "Edge"))
 
-    def prism(self, builder, face, result):
+    def prism(self, builder, face, result, *, location=None):
         edges = [(edge, self._source(edge, face)) for edge in subshapes(face, "Edge")]
         region = _digest(sorted(key for _, key in edges))
         from OCC.Core.BRepTools import breptools
@@ -244,6 +324,10 @@ class NamingTrace:
             generated = tuple(s for s in builder.Generated(edge) if s.ShapeType() == TopAbs_FACE)
             named.extend((self.feature_id+":prism:side:"+key, s) for s in generated)
             legacy.extend((old_prefix+":side:"+key, s) for s in generated)
+        if location is not None:
+            # Relocate the builder's exact descendants, keeping source identity.
+            named = [(key, shape.Moved(location)) for key, shape in named if not shape.IsNull()]
+            legacy = [(key, shape.Moved(location)) for key, shape in legacy if not shape.IsNull()]
         self._record(result, named, legacy=legacy)
 
     def revolution(self, builder, face, result):
@@ -308,11 +392,11 @@ class NamingTrace:
                   for label, face in topology.entries(legacy=True)]
         self._record(result, named, legacy=legacy)
 
-    def operation(self, builder, inputs, result):
+    def operation(self, builder, inputs, result, *, preserve_boundaries=False):
         from OCC.Core.TopAbs import TopAbs_FACE
         final = subshapes(result, "Face")
         final_map = _shape_map(final)
-        named, legacy = [], []
+        named, legacy, boundaries, sources = [], [], [], []
         for shape in inputs:
             topology = next((t for s, t in reversed(self.known) if s.IsSame(shape)), None)
             if topology is None:
@@ -323,6 +407,14 @@ class NamingTrace:
                 old_entries = tuple((label, face) for _, t in self.known for label, face in t.entries(legacy=True)
                                     if part_map.FindIndex(face))
                 topology = NamedTopology(entries, old_entries) if entries else static_topology(shape)
+            if preserve_boundaries or topology.face_patches:
+                sources.append((shape, topology))
+            boundaries.extend(topology.boundary_aliases)
+            if preserve_boundaries:
+                for kind in ("Edge", "Vertex"):
+                    for part in subshapes(shape, kind):
+                        alternatives = {topology.labels(part, kind, legacy=value) for value in (False, True)}
+                        boundaries.extend((kind, labels, part) for labels in alternatives if labels)
             for use_legacy, output in ((False, named), (True, legacy)):
                 for label, face in topology.entries(legacy=use_legacy):
                     descendants = (face, *builder.Modified(face))
@@ -333,7 +425,75 @@ class NamingTrace:
                     if labels:
                         label = self.feature_id+":generated:"+_digest(labels)
                         output.extend((label, s) for s in builder.Generated(edge) if s.ShapeType() == TopAbs_FACE)
-        self._record(result, named, legacy=legacy)
+        self._record(result, named, legacy=legacy, boundaries=self._retained_boundaries(
+            result, boundaries, lambda part: (part, *builder.Modified(part)), sources=inputs))
+        if sources:
+            patches = self._face_patches(builder, sources, final_map, preserve_boundaries)
+            if patches:
+                self.topology = replace(self.topology, face_patches=patches)
+                self.known[-1] = (result, self.topology)
+
+    def _face_patches(self, builder, sources, final_map, seed):
+        footprints, retained = _shape_map(()), {}
+        for shape, topology in sources:
+            original = subshapes(shape, "Face") if seed else tuple(item[0] for item in topology.face_patches)
+            source_map = _shape_map(original)
+            by_face = {}
+            for face, part, labels, old in topology.face_patches:
+                by_face.setdefault(source_map.FindIndex(face), []).append((part, labels, old))
+            for index in range(1, source_map.Size()+1):
+                face = source_map.FindKey(index)
+                names = topology.labels(face, "Face")
+                old = topology.labels(face, "Face", legacy=True)
+                existing = by_face.get(index)
+                parts = existing or ((face, names, old),)
+                for child in (face, *builder.Modified(face)):
+                    child_id = final_map.FindIndex(child)
+                    if not child_id:
+                        continue
+                    current = final_map.FindKey(child_id)
+                    changed = (names, old) != (self.topology.labels(current, "Face"),
+                                               self.topology.labels(current, "Face", legacy=True))
+                    if (changed and not seed) or (not changed and not existing):
+                        continue
+                    for part, labels, legacy in parts:
+                        retained[child_id, footprints.Add(part), labels, legacy] = (current, part, labels, legacy)
+        return tuple(retained.values())
+
+    @staticmethod
+    def _retained_boundaries(result, boundaries, descendants, *, sources=()):
+        if not boundaries:
+            return ()
+        maps = {kind: _shape_map(subshapes(result, kind)) for kind in {item[0] for item in boundaries}}
+        source_maps = {kind: _shape_map(part for shape in sources for part in subshapes(shape, kind))
+                       for kind in maps}
+        mapped = {}
+
+        def children(kind, part):
+            source = source_maps[kind].FindIndex(part)
+            key = kind, source
+            if source and key in mapped:
+                return mapped[key]
+            indexes = {i for child in descendants(part) if not child.IsNull()
+                       and (i := maps[kind].FindIndex(child))}
+            if source:
+                mapped[key] = indexes
+            return indexes
+
+        retained = {}
+        for kind, labels, part in boundaries:
+            for index in children(kind, part):
+                retained[kind, labels, index] = (kind, labels, maps[kind].FindKey(index))
+        # Never transfer old names onto a boundary made by joining more than
+        # one distinct source edge or vertex. A split remains ambiguous.
+        counts = {}
+        for kind, source in source_maps.items():
+            targets = {index for alias_kind, _, index in retained if kind == alias_kind}
+            for i in range(1, source.Size()+1):
+                for target in children(kind, source.FindKey(i)) & targets:
+                    counts[kind, target] = counts.get((kind, target), 0) + 1
+        return tuple(value for (kind, _, index), value in retained.items()
+                     if counts.get((kind, index), 0) <= 1)
 
     def modified_shape(self, builder, source, result):
         """BRepBuilderAPI_ModifyShape supplies ModifiedShape, not history lists."""
@@ -345,7 +505,8 @@ class NamingTrace:
                 changed = builder.ModifiedShape(face)
                 if not changed.IsNull():
                     output.extend((label, child) for child in subshapes(changed, "Face"))
-        self._record(result, named, legacy=legacy)
+        self._record(result, named, legacy=legacy, boundaries=self._retained_boundaries(
+            result, topology.boundary_aliases, lambda part: (builder.ModifiedShape(part),), sources=(source,)))
 
     def thick_solid(self, builder, source, result):
         """Distinguish retained source faces from their offset counterparts."""
@@ -364,12 +525,18 @@ class NamingTrace:
                 if labels:
                     output.extend((self.feature_id+":rim:"+_digest(labels), child)
                                   for child in builder.Generated(edge) if child.ShapeType() == TopAbs_FACE)
-        self._record(result, named, legacy=legacy)
+        self._record(result, named, legacy=legacy, boundaries=self._retained_boundaries(
+            result, topology.boundary_aliases, lambda part: (part, *builder.Modified(part)), sources=(source,)))
 
-    def _record(self, result, named, *, legacy=None):
+    def _record(self, result, named, *, legacy=None, boundaries=()):
         entries = self._entries(result, named)
         aliases = () if legacy is None else self._entries(result, legacy)
         self.topology = NamedTopology(entries, aliases)
+        if boundaries:
+            # A name that is still canonical does not need a parallel alias.
+            self.topology = NamedTopology(entries, aliases, tuple(
+                (kind, labels, part) for kind, labels, part in boundaries
+                if labels not in (self.topology.labels(part, kind), self.topology.labels(part, kind, legacy=True))))
         self.known.append((result, self.topology))
 
     def _entries(self, result, named):

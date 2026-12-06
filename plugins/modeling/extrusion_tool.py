@@ -88,6 +88,10 @@ class ExtrusionSession:
             self.condition.currentIndexChanged.connect(self._condition_changed)
         elif self.uses_end_condition:
             form.addRow("Condition de fin", QLabel("Borgne"))
+        self.start_offset = None
+        if self.uses_end_condition and not self.is_cut:
+            self.start_offset = start_offset_editor(self.services.display_units, 0., changed)
+            form.addRow("Décalage du départ", self.start_offset)
         form.addRow(self.extent_label, self.depth)
         form.addRow(self.reverse)
         if self.is_cut:
@@ -125,7 +129,10 @@ class ExtrusionSession:
         self._connected = True
         self.editor.setFocusProxy(self.source if self.source.value is None else self.depth)
         from cadastrophe.plugin_api import bind_fields
-        bind_fields(self, {getattr(self, "equation_extent", "depth"): self.depth})
+        equation_fields = {getattr(self, "equation_extent", "depth"): self.depth}
+        if self.start_offset is not None:
+            equation_fields["start_offset"] = self.start_offset
+        bind_fields(self, equation_fields)
         return self.editor
 
     def attach(self, surface):
@@ -329,10 +336,11 @@ class ExtrusionSession:
         if end_condition == "blind":
             self.depth.interpretText()
         depth = self.depth.internal_value if end_condition == "blind" else None
+        offset = read_start_offset(self.start_offset)
         reverse = self.reverse.isChecked()
         merge, target_id = self.merge.isChecked(), self.body.value
         key = (tuple((key, id(obj)) for key, obj in self.document.objects.items()),
-               self.source.value, self.selected_regions, depth, reverse, merge, target_id, end_condition)
+               self.source.value, self.selected_regions, depth, reverse, merge, target_id, end_condition, offset)
         if key != self._cache_key:
             self._insertion_prepared = None
             if self.is_cut:
@@ -340,7 +348,8 @@ class ExtrusionSession:
                     target_id=target_id, reversed=reverse, contour_ids=self.selected_regions, end_condition=end_condition)
             else:
                 self._result = self.extrusions.plan(self.document, self.source.value, depth,
-                    merge=merge, target_id=target_id, reversed=reverse, contour_ids=self.selected_regions)
+                    merge=merge, target_id=target_id, reversed=reverse, contour_ids=self.selected_regions,
+                    start_offset=offset)
             self._cache_key = key
         self.preview_hidden_ids = tuple(part.target_id for part in self._result.parts if part.target_id is not None)
         self.preview_parts = tuple((part.shape,
@@ -396,9 +405,10 @@ class ExtrusionSession:
                 id=self.feature_id if ordinal == 0 else str(uuid4()), kind=ObjectType.FEATURE,
                 body_id=body_id, operation=Operation.CUT if self.is_cut else Operation.BOSS if merge else Operation.NEW_BODY,
                 source=SketchInput(sketch.id, tuple(supports)),
-                parameters=ExtrusionParameters(depth=self.depth.internal_value if end_condition == "blind" else None,
-                    end_condition=end_condition, reversed=self.reverse.isChecked(),
-                    merge_result=merge and not self.is_cut, contours=part.contours))
+                 parameters=ExtrusionParameters(depth=self.depth.internal_value if end_condition == "blind" else None,
+                     end_condition=end_condition, reversed=self.reverse.isChecked(),
+                     merge_result=merge and not self.is_cut, contours=part.contours,
+                     start_offset=read_start_offset(self.start_offset)))
             states = {}
             if merge:
                 if isinstance(target, BodyObject):
@@ -451,6 +461,25 @@ class ExtrusionSession:
         self._preview_cache.clear()
         self.surface = self._faces = None
         self.editor = None
+
+
+def start_offset_editor(units, value, changed):
+    limit = max(1e6, abs(value))
+    widget = LengthSpinBox(units, -limit, limit, value)
+    widget.setObjectName("extrusionStartOffset")
+    widget.setToolTip("Distance signée depuis le plan de l’esquisse, dans la direction de l’extrusion.")
+    widget.valueChanged.connect(changed)
+    widget.lineEdit().textEdited.connect(changed)
+    return widget
+
+
+def read_start_offset(widget):
+    if widget is None:
+        return 0.
+    if not widget.hasAcceptableInput():
+        raise ValueError(widget.equation_error or "Saisissez un décalage du départ valide.")
+    widget.interpretText()
+    return widget.internal_value
 
 
 class CutSession(ExtrusionSession):

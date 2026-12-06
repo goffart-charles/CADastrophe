@@ -9,6 +9,7 @@ from cadastrophe.core.body_history import preview_feature_steps, rollback_hidden
 from cadastrophe.core.feature_model import Operation, BodyStateRef, ResultStatus
 from cadastrophe.core.computation import complete, cooperative_required
 from .recipe_session import inherited_faces
+from .extrusion_tool import read_start_offset, start_offset_editor
 
 
 class FeatureEditSession:
@@ -52,6 +53,10 @@ class FeatureEditSession:
             self.condition.addItem("À travers tout", "through_all")
         self.condition.setCurrentIndex(self.condition.findData(params.end_condition))
         form.addRow("Condition de fin", self.condition)
+        self.start_offset = None
+        if self.feature.operation in (Operation.NEW_BODY, Operation.BOSS):
+            self.start_offset = start_offset_editor(self.services.display_units, params.start_offset, changed)
+            form.addRow("Décalage du départ", self.start_offset)
         depth = params.depth if params.depth is not None else 5.
         self.depth = LengthSpinBox(self.services.display_units, 0., max(1e6, depth), depth)
         self.depth.setObjectName("extrusionDepth")
@@ -74,7 +79,10 @@ class FeatureEditSession:
         condition_changed()
         self.editor.setFocusProxy(self.depth if self.depth.isEnabled() else self.condition)
         from cadastrophe.plugin_api import bind_fields
-        bind_fields(self, {"depth": self.depth})
+        fields = {"depth": self.depth}
+        if self.start_offset is not None:
+            fields["start_offset"] = self.start_offset
+        bind_fields(self, fields)
         return self.editor
 
     def preview(self):
@@ -92,7 +100,8 @@ class FeatureEditSession:
                 raise ValueError(self.depth.equation_error or "Saisissez une profondeur positive valide.")
             self.depth.interpretText()
         params = replace(self.feature.parameters, depth=self.depth.internal_value if condition == "blind" else None,
-                         reversed=self.reverse.isChecked(), end_condition=condition)
+                         reversed=self.reverse.isChecked(), end_condition=condition,
+                         start_offset=read_start_offset(self.start_offset))
         if params != self._key:
             candidate = replace(self.feature, parameters=params)
             results, prefixes = yield from preview_feature_steps(self.document, candidate,

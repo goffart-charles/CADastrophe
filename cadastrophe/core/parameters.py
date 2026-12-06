@@ -30,7 +30,7 @@ def dimensions(objects):
             continue
         # Explicit recipe fields: topology indices, tolerances, revisions and
         # booleans must never accidentally become public driving dimensions.
-        keys = ("depth", "size", "size2", "angle", "thickness", "distance", "roll", "count", "spacing")
+        keys = ("depth", "start_offset", "size", "size2", "angle", "thickness", "distance", "roll", "count", "spacing")
         number = 0
         for key in keys:
             value = getattr(params, key, None)
@@ -42,6 +42,8 @@ def dimensions(objects):
                 continue
             from .feature_model import Operation
             operation = getattr(obj, "operation", None)
+            if key == "start_offset" and operation is Operation.CUT:
+                continue
             if hasattr(params, "sources"):
                 if operation is Operation.MIRROR or key == "spacing" and operation is not Operation.LINEAR_PATTERN or key == "angle" and operation is not Operation.CIRCULAR_PATTERN:
                     continue

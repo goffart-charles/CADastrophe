@@ -1,5 +1,5 @@
 """Current body, extrusion and edge recipes with separately stored native sources."""
-from dataclasses import fields, asdict
+from dataclasses import fields, asdict, replace
 
 from cadastrophe.document import SceneObject
 from cadastrophe.core.object_types import ObjectCodec
@@ -35,14 +35,14 @@ def encode_feature(obj):
                 source=dict(sketch_id=obj.source.sketch_id, supports=[asdict(ref) for ref in obj.source.supports]),
                 parameters=dict(depth=obj.parameters.depth, reversed=obj.parameters.reversed,
                                 end_condition=obj.parameters.end_condition, merge_result=obj.parameters.merge_result,
-                                contours=list(obj.parameters.contours)))
+                                 contours=list(obj.parameters.contours), start_offset=obj.parameters.start_offset))
 
 
 def decode_feature(base, data):
     exact(data, "operation body_id source parameters")
     source, parameters = data["source"], data["parameters"]
     exact(source, "sketch_id supports")
-    exact(parameters, "depth reversed end_condition merge_result contours")
+    exact(parameters, "depth reversed end_condition merge_result contours start_offset")
     if type(source["supports"]) is not list or type(parameters["contours"]) is not list:
         raise ValueError("Références de source ou contours invalides.")
     supports = []
@@ -81,5 +81,13 @@ def decode_edges(base, data):
 EDGE_CODEC = ObjectCodec("cadastrophe.modeling.edges", EdgeFeature, 2, encode_edges, decode_edges,
                         clipboard_references=recipe_references, clipboard_remap=remap_recipe)
 
-FEATURE_CODEC = with_activation(FEATURE_CODEC)
+def migrate_extrusion(version, data):
+    if version != 2:
+        raise ValueError(f"Version du type cadastrophe.modeling.extrusion non prise en charge : {version}.")
+    params = data.get("parameters")
+    exact(params, "depth reversed end_condition merge_result contours")
+    return dict(data, parameters=dict(params, start_offset=0.))
+
+
+FEATURE_CODEC = replace(with_activation(FEATURE_CODEC), version=3, migrate=migrate_extrusion)
 EDGE_CODEC = with_activation(EDGE_CODEC)

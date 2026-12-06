@@ -8,6 +8,9 @@ from OCC.Core.TopoDS import TopoDS_Shape
 from OCC.Core.gp import gp_Pnt
 
 from cadastrophe.core.boss import fuse_boss
+from cadastrophe.core.native_boolean import build_boolean
+from cadastrophe.core.native_naming import subshapes
+from cadastrophe.core.planar_seams import planar_partition_edges
 from test_primitives import volume
 
 
@@ -61,3 +64,19 @@ def test_translated_geometry(offset):
     result = fuse_boss(box(offset, offset, offset, 100, 60, 20), box(offset+10, offset+10, offset+20))
     assert result.success, result.message
     assert result.volume == pytest.approx(124000)
+
+
+def test_fusion_removes_only_coplanar_partitions():
+    from OCC.Core.BRepAlgoAPI import BRepAlgoAPI_Fuse
+    base, tool = box(0, 0, 0), box(15, 5, 0)
+    raw = build_boolean(BRepAlgoAPI_Fuse, base, tool).Shape()
+    seams, contours = planar_partition_edges(raw)
+    assert seams and contours
+    result = fuse_boss(base, tool)
+    assert result.success, result.message
+    assert result.volume == pytest.approx(volume(raw))
+    assert BRepCheck_Analyzer(result.shape, True).IsValid()
+    remaining, useful = planar_partition_edges(result.shape)
+    assert not remaining
+    assert len(useful) == len(contours)
+    assert len(subshapes(result.shape, "Edge")) == len(subshapes(raw, "Edge")) - len(seams)

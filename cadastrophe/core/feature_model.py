@@ -93,8 +93,11 @@ class ExtrusionParameters:
     merge_result: bool = True
     # Stable source entity IDs, never native wire indexes. Empty = whole sketch.
     contours: tuple[str, ...] = ()
+    start_offset: float = 0.
 
     def __post_init__(self):
+        if type(self.start_offset) not in (int, float) or not isfinite(self.start_offset):
+            raise ValueError("Le décalage du départ doit être une longueur finie.")
         if self.end_condition not in ("blind", "through_all"):
             raise ValueError("Condition de fin inconnue.")
         if self.end_condition == "blind":
