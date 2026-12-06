@@ -18,6 +18,7 @@ from uuid import uuid4
 import argparse
 
 SHARD_ENV = "CADASTROPHE_TEST_SHARD"
+SHARD_TIMEOUT_SECONDS = 30 * 60
 SHARED_STATE = re.compile(r"clipboard|\b(?:copy|paste)\b|edit\.(?:copy|cut|paste)|Key_[CVX]", re.I)
 
 
@@ -112,7 +113,8 @@ def run_parallel(script, *, workers=4):
         print(f"Lot {index} : {len(nodeids)} tests", flush=True)
         if sys.platform == "win32":
             from .test_desktop import run_on_test_desktop
-            return run_on_test_desktop(script, ["--test"], timeout=600, environment=environment)
+            return run_on_test_desktop(script, ["--test"], timeout=SHARD_TIMEOUT_SECONDS,
+                                       environment=environment)
         return subprocess.call([sys.executable, str(script), "--test"], cwd=script.parent,
                                env=dict(os.environ, **environment))
 
