@@ -20,8 +20,8 @@ Le projet est en développement. La plateforme actuellement utilisée pour la va
 
 ## Ce que l’on peut faire
 
-- **Dessiner et contraindre** : esquisses sur plans ou faces planes, points, segments, arcs, cercles, ellipses, splines et texte en contours ; cotations, contraintes, rognage et décalage.
-- **Construire des volumes** : extrusions et révolutions additives ou soustractives, balayages, lissages, congés, chanfreins, coques et dépouilles.
+- **Dessiner et contraindre** : esquisses sur plans ou faces planes, points, segments, arcs, cercles, ellipses, splines et texte en contours ; cotations, contraintes, rognage, décalage et images de référence incorporées pour décalquer.
+- **Construire des volumes** : extrusions et révolutions additives ou soustractives, balayages, lissages, congés, chanfreins, coques et dépouilles. L’ajout par extrusion peut démarrer à distance du plan de l’esquisse.
 - **Créer des courbes** : hélices cylindriques ou coniques, spirales planes et courbes 3D interpolées par points, utilisables comme parcours de balayage.
 - **Préparer des fixations** : perçages métriques de passage, lamages, fraisures et avant-trous de taraudage ; filetages internes et externes réellement modélisés, avec préréglages métriques et paramètres personnalisables.
 - **Piloter une pièce** : variables globales, bibliothèques de variables partagées dans un fichier texte, expressions dans les cotations, répétitions associatives d’esquisse et motifs de fonctions linéaires, circulaires ou symétriques.
@@ -44,6 +44,14 @@ une cote pour ajuster le dessin sans tout retracer.
 
 [![Esquisse rectangulaire et ses cotes dans CADastrophe](examples/decouverte/02-esquisse-complete.png)](examples/decouverte/02-esquisse-complete.png)
 
+### Décalquer une image dans une esquisse
+
+Importez un gabarit, déplacez-le et ajustez sa taille ou son angle avec les
+poignées. Quittez le mode **Placer** pour dessiner par-dessus. L’image est
+enregistrée dans le projet, sans faire partie du profil à extruder.
+
+[![Gabarit translucide dans une esquisse, avec poignées de redimensionnement et de rotation](examples/decouverte/05-image-esquisse.png)](examples/decouverte/05-image-esquisse.png)
+
 ### Construire une pièce par fonctions
 
 Le [support de palier](examples/decouverte/support-palier.cada) combine une semelle
@@ -51,6 +59,14 @@ aux angles arrondis, un logement cylindrique alésé, deux nervures, quatre fixa
 lamées et six perçages axiaux. Ses neuf fonctions restent modifiables dans l’arbre.
 
 [![Support de palier nervuré, alésé et percé dans CADastrophe, avec son arbre de construction](examples/decouverte/01-support-palier.png)](examples/decouverte/01-support-palier.png)
+
+### Décaler le départ d’une extrusion
+
+Le décalage règle le point de départ dans la direction de l’extrusion sans
+déplacer l’esquisse. Ici, le volume commence à **18 mm** du plan et s’étend
+sur **12 mm**.
+
+[![Aperçu d’un volume extrudé au-dessus de son esquisse, avec le décalage et la profondeur dans le panneau](examples/decouverte/06-extrusion-decalee.png)](examples/decouverte/06-extrusion-decalee.png)
 
 ### Décliner une pièce en plusieurs configurations
 
