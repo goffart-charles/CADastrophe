@@ -19,7 +19,10 @@ def planar_partition_edges(shape):
         surface = BRepAdaptor_Surface(topods.Face(face))
         if surface.GetType() == GeomAbs_Plane:
             plane = surface.Plane()
-            normal = plane.Axis().Direction()
+            # A mirrored face can have an indirect parametrization. Its
+            # geometric axis is then opposite to the oriented UV normal.
+            frame = plane.Position()
+            normal = frame.XDirection().Crossed(frame.YDirection())
             if face.Orientation() == TopAbs_REVERSED:
                 normal.Reverse()
             planes[index] = (plane, normal)

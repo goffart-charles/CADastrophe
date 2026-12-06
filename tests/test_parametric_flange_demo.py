@@ -79,6 +79,7 @@ def test_atlas_fixing_tabs_have_clean_junctions_and_keep_hole_contours(name, exp
         assert mass(shape) == pytest.approx(expected_volume, abs=1e-3)
         assert not planar_partition_edges(shape)[0]
         rims = set()
+        tab_arcs = set()
         for edge in subshapes(shape, "Edge"):
             curve = BRepAdaptor_Curve(topods.Edge(edge))
             if curve.GetType() != GeomAbs_Circle:
@@ -87,7 +88,15 @@ def test_atlas_fixing_tabs_have_clean_junctions_and_keep_hole_contours(name, exp
             x, y, z = circle.Location().Coord()
             if abs(circle.Radius()-2.5) < 1e-7 and abs(abs(x)-67) < 1e-7 and abs(abs(y)-14) < 1e-7:
                 rims.add((round(x), round(y), round(z)))
+            if abs(circle.Radius()-62) < 1e-7 and abs(x)+abs(y) < 1e-7 and min(abs(z), abs(z-8)) < 1e-7:
+                # Independent check of the arcs running across the four tabs;
+                # it must not reuse the cleanup's own coplanarity predicate.
+                middle = curve.Value((curve.FirstParameter()+curve.LastParameter())/2)
+                if 58 < abs(middle.X()) < 62 and 8 < abs(middle.Y()) < 20:
+                    tab_arcs.add((middle.X() > 0, middle.Y() > 0, round(z)))
         assert rims == {(x, y, z) for x in (-67, 67) for y in (-14, 14) for z in (0, 8)}
+        expected_arcs = {(x, y, 8) for x in (False, True) for y in (False, True)}
+        assert tab_arcs == (expected_arcs if name.endswith("_variante") else set())
 
     verify(document)
     saved = tmp_path / f"{name}.cada"
