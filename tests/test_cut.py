@@ -108,6 +108,71 @@ def test_multi_region_tool_cannot_hide_a_stray_face():
     assert not result.success and result.diagnostics[0].code == "invalid_input"
 
 
+def test_successive_cuts_remove_coplanar_partitions_and_keep_both_chamfer_edges():
+    from OCC.Core.BRepAlgoAPI import BRepAlgoAPI_Cut
+    from cadastrophe.core.boss import fuse_boss
+    from cadastrophe.core.feature_model import EdgeParameters, EvaluationResult, Operation, ResultStatus
+    from cadastrophe.core.native_boolean import build_boolean
+    from cadastrophe.core.native_naming import NamingTrace, capture, descriptor, resolve, static_topology, subshapes
+    from cadastrophe.core.operation_effects import checked_solids
+    from cadastrophe.core.planar_seams import planar_partition_edges
+    from plugins.modeling.edge_geometry import apply_edges, edge_reference
+    from test_primitives import volume
+
+    def box(x, y, z, width, length, height):
+        return BRepPrimAPI_MakeBox(gp_Pnt(x, y, z), width, length, height).Shape()
+
+    base = fuse_boss(box(0, -15, 0, 30, 30, 5), box(8, -10, 5, 17, 20, 20)).shape
+    raw = cleaned = base
+    raw_topology = cleaned_topology = static_topology(base)
+    for index, y in enumerate((-14, 0)):
+        tool = box(5, y, 5, 15, 14, 14)
+
+        def trace_for(previous, topology):
+            trace = NamingTrace(f"cut{index}", EvaluationResult(ResultStatus.READY, previous, topology=topology))
+            trace.known.append((tool, static_topology(tool, f"tool{index}")))
+            return trace
+
+        source = raw
+        raw_trace = trace_for(source, raw_topology)
+        builder = build_boolean(BRepAlgoAPI_Cut, source, tool)
+        raw, = checked_solids(builder.Shape())
+        raw_trace.operation(builder, (source, tool), raw)
+        raw_topology = raw_trace.topology
+        seams, contours = planar_partition_edges(raw)
+        assert seams
+
+        trace = trace_for(cleaned, cleaned_topology)
+        cut = cut_solid(cleaned, tool, trace=trace)
+        assert cut.success, cut.message
+        cleaned, cleaned_topology = cut.shape, trace.topology
+        assert cut.volume == pytest.approx(11300-1680*(index+1))
+        assert volume(cleaned) == pytest.approx(volume(raw))
+        assert BRepCheck_Analyzer(cleaned, True).IsValid()
+        assert not planar_partition_edges(cleaned)[0]
+        assert len(subshapes(cleaned, "Edge")) == len(contours)
+        assert all(any(face.IsSame(f) for f in subshapes(cleaned, "Face")) for face in cut.base_faces)
+
+    bounds = ((0, 20, -10, 19, 20, 0, 19), (0, 20, 0, 19, 20, 10, 19))
+    refs, legacy = [], []
+    for box_key in bounds:
+        edge, = (e for e in subshapes(raw, "Edge") if descriptor(e, "Edge") == box_key)
+        ref = capture(raw, edge, "Edge", raw_topology)
+        assert sum(set(ref.labels) <= set(cleaned_topology.labels(e, "Edge"))
+                   for e in subshapes(cleaned, "Edge")) > 1
+        retained = resolve(cleaned, ref, cleaned_topology)
+        assert descriptor(retained, "Edge") == box_key
+        assert resolve(cleaned, capture(cleaned, retained, "Edge", cleaned_topology), cleaned_topology).IsSame(retained)
+        refs.append(ref)
+        legacy.append(edge_reference(raw, edge))
+    params = EdgeParameters(edges=tuple(legacy), references=tuple(refs), size=1.)
+    expected = apply_edges(raw, Operation.CHAMFER, params, topology=raw_topology)
+    result = apply_edges(cleaned, Operation.CHAMFER, params, topology=cleaned_topology)
+    assert BRepCheck_Analyzer(result, True).IsValid()
+    assert volume(result) == pytest.approx(volume(expected))
+    assert not planar_partition_edges(result)[0]
+
+
 @pytest.mark.parametrize("frame", FRAMES)
 def test_cut_through_all_on_arbitrary_oriented_and_translated_planes(frame):
     base = extrude_face(profile(frame), 20)

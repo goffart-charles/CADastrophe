@@ -74,3 +74,28 @@ def unify_planar_partitions(shape):
             return shape, None
         used.update(descendants)
     return result, history
+
+
+def certified_planar_cleanup(shape, preserved, *, solid_count, volume, expected=None, accuracy=None):
+    """Keep the validated boolean when cleanup cannot certify its replacement."""
+    from math import ulp
+    from .native_naming import subshapes
+    from .operation_effects import checked_solids
+
+    try:
+        candidate, history = unify_planar_partitions(shape)
+        if (history is not None and candidate.ShapeType() == shape.ShapeType()
+                and len(checked_solids(candidate)) == solid_count):
+            if expected is None:
+                expected = volume(shape)
+            if accuracy is None:
+                accuracy = max(expected*1e-8, 64*ulp(expected))
+            if not abs(volume(candidate)-expected) <= accuracy:
+                return shape, tuple(preserved), None
+            descendants = tuple(child for face in preserved for child in (face, *history.Modified(face)))
+            retained = tuple(face for face in subshapes(candidate, "Face")
+                             if any(face.IsSame(child) for child in descendants))
+            return candidate, retained, history
+    except (RuntimeError, ValueError, TypeError, ArithmeticError):
+        pass  # A partition is preferable to an uncertified result.
+    return shape, tuple(preserved), None

@@ -144,6 +144,14 @@ def capture(shape, part, kind, topology=None):
     try:
         resolve(shape, ref, topology)
     except ValueError:
+        if kind == "Edge" and topology is not None and topology.face_patches:
+            for names in _edge_patch_names(shape, part, topology):
+                narrower = TopologyReference(kind, tuple(sorted(names)), ref.geometry)
+                try:
+                    if resolve(shape, narrower, topology).IsSame(part):
+                        return narrower
+                except ValueError:
+                    continue
         if kind != "Face" or topology is None or not labels:
             raise
         # An explicit pick can refine a split face by its named boundaries.
@@ -177,8 +185,21 @@ def resolve(shape, ref, topology=None):
                 except ValueError:
                     continue
             matches = refined
+        if len(matches) > 1 and ref.kind == "Edge" and topology.face_patches:
+            # A merged face's union of labels can put a neighbor name onto
+            # a different edge. Exclude it only if full footprint provenance
+            # contradicts the name. Uncertified splits stay ambiguous.
+            matches = []
+            for part, names in candidates:
+                if not any(expected <= labels for labels in names):
+                    continue
+                if expected not in names:
+                    certified = _edge_patch_names(shape, part, topology)
+                    if len(certified) == 2 and not any(expected <= labels for labels in certified):
+                        continue
+                matches.append(part)
         if len(matches) == 1 and not any(p.IsSame(matches[0]) and expected in names for p, names in candidates):
-            if ref.kind != "Edge" or not _edge_matches_face_patches(shape, matches[0], topology, expected):
+            if ref.kind != "Edge" or not topology.face_patches or expected not in _edge_patch_names(shape, matches[0], topology):
                 raise ValueError("Référence topologique ambiguë après fusion des provenances ; réassociation nécessaire.")
     else:
         matches = [p for p in parts if len(ref.geometry) == len(descriptor(p, ref.kind))
@@ -189,13 +210,11 @@ def resolve(shape, ref, topology=None):
     return matches[0]
 
 
-def _edge_matches_face_patches(shape, edge, topology, expected):
-    if not topology.face_patches:
-        return False
+def _edge_patch_names(shape, edge, topology):
     neighbors = [face for face in subshapes(shape, "Face")
                  if any(edge.IsSame(part) for part in subshapes(face, "Edge"))]
     if len(neighbors) != 2:
-        return False
+        return ()
     from OCC.Core.BRepAlgoAPI import BRepAlgoAPI_Common
     from OCC.Core.BRepGProp import brepgprop
     from OCC.Core.GProp import GProp_GProps
@@ -223,6 +242,7 @@ def _edge_matches_face_patches(shape, edge, topology, expected):
             if not intersection.IsNull() and abs(length(intersection)-extent) <= max(1e-8, extent*1e-10):
                 covered.append((names, old))
         overlaps.append((bool(patches), covered))
+    certificates = []
     for legacy in (False, True):
         names = set()
         for face, (has_patches, covered) in zip(neighbors, overlaps):
@@ -234,9 +254,9 @@ def _edge_matches_face_patches(shape, edge, topology, expected):
                 break
             names.update(next(iter(distinct)))
         else:
-            if names == expected:
-                return True
-    return False
+            if names:
+                certificates.append(names)
+    return tuple(certificates)
 
 
 def canonical_reference(shape, ref, topology):

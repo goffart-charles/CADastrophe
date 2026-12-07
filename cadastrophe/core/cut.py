@@ -116,11 +116,13 @@ def cut_solid(base, tool, *, tolerance=1e-7, base_faces=None, trace=None, allow_
         removed = initial-actual
         if not isfinite(actual) or actual <= precision or removed <= precision:
             return failure("invalid_volume", "La coupe ne produit pas un enlèvement positif et un solide restant valide.")
+        cleanup_volume = volume
         if abs(removed-overlap) > max(initial*1e-8, precision):
             # Fixed quadrature can disagree on trimmed helical BSpline faces.
             # Reintegrate all three volumes adaptively, retaining the same
             # conservation requirement and rejecting failed error estimates.
             from .mass_properties import precise_volume
+            cleanup_volume = precise_volume
             initial, actual, overlap = (precise_volume(s) for s in (base, solid, common_shape))
             removed = initial - actual
             precision = max(tolerance**3, 64*ulp(initial))
@@ -134,9 +136,15 @@ def cut_solid(base, tool, *, tolerance=1e-7, base_faces=None, trace=None, allow_
                 for final in final_faces:
                     if final.IsSame(descendant) and not any(final.IsSame(old) for old in preserved):
                         preserved.append(final)
+        from .planar_seams import certified_planar_cleanup
+        refined, preserved, refinement = certified_planar_cleanup(
+            solid, preserved, solid_count=len(solids), volume=cleanup_volume, expected=actual,
+            accuracy=max(actual*1e-8, 64*ulp(actual), tolerance**3))
         if trace is not None:
             trace.operation(builder, (base, tool), solid)
-        return CutResult(True, solid, volume=actual, removed_volume=removed, base_faces=tuple(preserved))
+            if refinement is not None:
+                trace.operation(refinement, (solid,), refined, preserve_boundaries=True)
+        return CutResult(True, refined, volume=actual, removed_volume=removed, base_faces=preserved)
     except (RuntimeError, ValueError, TypeError, ArithmeticError) as exc:
         return failure("native_error", f"Enlèvement impossible : {exc}")
 

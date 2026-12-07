@@ -128,25 +128,13 @@ def fuse_boss(base, prism, *, tolerance=1e-7, base_faces=None, trace=None, allow
                 for final in final_faces:
                     if final.IsSame(descendant) and not any(final.IsSame(old) for old in preserved):
                         preserved.append(final)
-        refined, refinement = solid, None
-        # Cleanup is conservative: keep the already validated boolean result if
-        # the native refinement cannot certify shape, volume and exact lineage.
-        from .planar_seams import unify_planar_partitions
-        try:
-            candidate, history = unify_planar_partitions(solid)
-            if history is not None:
-                candidates = checked_solids(candidate) if allow_disconnected else ((candidate,) if valid(candidate) else ())
-                if len(candidates) == len(solids) and abs(volume(candidate)-actual) <= accuracy:
-                    descendants = tuple(child for old in preserved for child in (old, *history.Modified(old)))
-                    preserved = [face for face in items(candidate, TopAbs_FACE)
-                                 if any(face.IsSame(child) for child in descendants)]
-                    refined, refinement = candidate, history
-        except (RuntimeError, ValueError, TypeError, ArithmeticError):
-            pass  # A display seam is preferable to an uncertified B-Rep.
+        from .planar_seams import certified_planar_cleanup
+        refined, preserved, refinement = certified_planar_cleanup(
+            solid, preserved, solid_count=len(solids), volume=volume, expected=actual, accuracy=accuracy)
         if trace is not None:
             trace.operation(builder, (base, prism), solid)
             if refinement is not None:
                 trace.operation(refinement, (solid,), refined, preserve_boundaries=True)
-        return BossResult(True, refined, volume=actual, base_faces=tuple(preserved))
+        return BossResult(True, refined, volume=actual, base_faces=preserved)
     except (RuntimeError, ValueError, TypeError, ArithmeticError) as exc:
         return _failure("native_error", f"Fusion impossible : {exc}")

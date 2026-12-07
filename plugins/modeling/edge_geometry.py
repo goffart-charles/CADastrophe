@@ -109,8 +109,7 @@ def apply_edges(shape, operation, parameters, *, with_base_faces=False, topology
         checked_solids(result)
         result = compound(tuple(solids))
         checked_solids(result)
-        if trace is not None:
-            trace.operation(maker, (shape,), result)
+        base_faces = []
         if with_base_faces:
             source_faces, result_faces = [], []
             for original, target in ((shape, source_faces), (result, result_faces)):
@@ -118,14 +117,30 @@ def apply_edges(shape, operation, parameters, *, with_base_faces=False, topology
                 while explorer.More():
                     target.append(topods.Face(explorer.Current()))
                     explorer.Next()
-            base_faces = []
             for face in source_faces:
                 modified = tuple(maker.Modified(face))
                 for survivor in modified or (face,):
                     for result_face in result_faces:
                         if result_face.IsSame(survivor) and not any(result_face.IsSame(old) for old in base_faces):
                             base_faces.append(result_face)
-            return result, tuple(base_faces)
-        return result
+        refined, refinement = result, None
+        if operation is Operation.CHAMFER:
+            # Meeting chamfer segments can create coplanar partitions of their own.
+            from OCC.Core.BRepGProp import brepgprop
+            from OCC.Core.GProp import GProp_GProps
+            from cadastrophe.core.planar_seams import certified_planar_cleanup
+
+            def volume(candidate):
+                props = GProp_GProps()
+                brepgprop.VolumeProperties(candidate, props, True)
+                return props.Mass()
+
+            refined, base_faces, refinement = certified_planar_cleanup(
+                result, base_faces, solid_count=previous_count, volume=volume)
+        if trace is not None:
+            trace.operation(maker, (shape,), result)
+            if refinement is not None:
+                trace.operation(refinement, (result,), refined, preserve_boundaries=True)
+        return (refined, tuple(base_faces)) if with_base_faces else refined
     except RuntimeError as exc:
         raise ValueError(f"Congé/chanfrein impossible : {exc}") from exc
