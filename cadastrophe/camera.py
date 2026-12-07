@@ -67,6 +67,15 @@ class CameraController:
         self.view.SetProj(getattr(V3d, STANDARD_VIEWS[name]))
         self.invalidate()
 
+    def orient_to_origin_planes(self):
+        """Break isometric symmetry to separate the projected plane outlines."""
+        self.end_rotation()
+        self._yaw_sign = 1.0
+        toward_eye = Vec3(0.70, -1.0, 0.82).normalized()
+        self.view.SetProj(*toward_eye.tuple())
+        self.view.Camera().SetUp(gp_Dir(*natural_plane_up(toward_eye).tuple()))
+        self.invalidate()
+
     def normal_to(self, plane: WorkPlane, *, align_axes=False):
         self.end_rotation()
         camera = self.view.Camera()

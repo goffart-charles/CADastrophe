@@ -4,10 +4,11 @@ from pathlib import Path
 from weakref import ref
 
 import pytest
+from OCC.Core.BRepPrimAPI import BRepPrimAPI_MakeBox
+from OCC.Core.gp import gp_Pnt
 from PySide6.QtCore import QPoint, Qt, QTimer, QCoreApplication, QEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox, QToolButton
-from OCC.Core.BRepPrimAPI import BRepPrimAPI_MakeBox
 
 from cadastrophe.app import MainWindow
 from cadastrophe.core.history import HistoryBusyError
@@ -95,6 +96,61 @@ def test_new_shortcut_and_quick_access_create_real_tabs_with_only_reference_plan
     QApplication.processEvents()
     assert window.document_tabs.count() == 3 and window.viewport.document.name == "Pièce2"
     assert window.view_tools.parentWidget() is window.viewport and window.view_tools.isVisible()
+
+
+def viewport_point(viewport, world):
+    x, y = viewport.view.Convert(*world)
+    scale = viewport.devicePixelRatioF()
+    return QPoint(round(x / scale), round(y / scale))
+
+
+@pytest.mark.parametrize(("name", "world"), [
+    ("XY", (75., -63., 0.)),
+    ("XZ", (78., 0., 60.)),
+    ("YZ", (0., -72., 55.)),
+])
+def test_new_part_origin_plane_interior_opens_first_sketch(window, name, world):
+    window.create_document()
+    QApplication.processEvents()
+    viewport = window.viewport
+    document = viewport.document
+    plane = next(obj for obj in document.objects.values() if obj.plane.name == name)
+
+    direction = viewport.view.Camera().Direction().Coord()
+    assert min(map(abs, direction)) > .4
+    assert abs(abs(direction[0]) - abs(direction[1])) > .1
+    point = viewport_point(viewport, world)
+    assert viewport.rect().contains(point)
+    viewport.selection.hover(*viewport.pixel(point))
+    assert viewport.context.HasDetected()
+    assert viewport.selection.object_id(viewport.context.DetectedInteractive()) == plane.id
+    QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=point)
+    item, = viewport.selection.items()
+    assert item.object_id == plane.id and item.topology == "Plan" and item.shape.IsSame(plane.shape)
+    assert not document.is_modified
+
+    assert window.command_registry.execute("cadastrophe.sketch.new")
+    sketch = document.objects[window.tool_sessions.editor.object_id].sketch
+    assert sketch.support.plane_id == plane.id and sketch.support.frame == plane.plane
+    assert window.command_registry.execute("cadastrophe.sketch.finish")
+    assert window.command_registry.execute("view.standard.isometric")
+    assert tuple(map(abs, viewport.view.Camera().Direction().Coord())) == pytest.approx((3**-.5,) * 3)
+
+
+def test_origin_plane_interior_does_not_take_priority_over_a_body(window):
+    window.create_document()
+    QApplication.processEvents()
+    viewport = window.viewport
+    obj = SceneObject("Bloc", BRepPrimAPI_MakeBox(gp_Pnt(25, 25, -30), 20, 20, 20).Shape(), (.6, .7, .8))
+    viewport.document.add(obj)
+    viewport.camera.standard("Dessus")
+    viewport.camera.fit()
+    QApplication.processEvents()
+
+    point = viewport_point(viewport, (35., 35., -10.))
+    QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=point)
+    item, = viewport.selection.items()
+    assert item.object_id == obj.id and item.topology == "Face"
 
 
 def test_tabs_keep_camera_render_and_true_face_selection_per_document(window):

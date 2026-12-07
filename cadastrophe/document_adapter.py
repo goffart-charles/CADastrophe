@@ -116,8 +116,7 @@ class ViewportDocumentAdapter:
         ais.Attributes().SetFaceBoundaryDraw(edges or obj.kind is ObjectType.REFERENCE_PLANE)
         ais.Attributes().SetFaceBoundaryAspect(viewport.context.DefaultDrawer().FaceBoundaryAspect())
         if obj.kind is ObjectType.REFERENCE_PLANE:
-            # Reference planes stay visible without tinting or covering the
-            # part. Their boundary remains available for native selection.
+            # Keep the reference planes as outlines so they don't cover the part.
             self._style_plane(ais, obj)
         viewport.presentations[obj.id] = ais
         viewport.context.Display(ais, False)

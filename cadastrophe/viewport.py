@@ -22,6 +22,7 @@ from .core.history import HistoryBusyError
 from .core.preferences import Preferences, rgb
 from .geometry import Vec3, WorkPlane
 from .interaction import Gesture, InteractionState, WorkMode
+from .scene import is_origin_plane
 from .selection import SelectionController
 
 log = logging.getLogger(__name__)
@@ -196,8 +197,11 @@ class CadViewport(QWidget):
             self.document_load_guard(document)
         self.exit_plane()
         self.document_adapter.bind(document)
-        self.camera.set_pivot(None)
-        self.camera.standard("Isométrique")
+        objects = document.objects.values()
+        if len(objects) == 3 and all(obj.visible and is_origin_plane(obj) for obj in objects):
+            self.camera.orient_to_origin_planes()
+        else:
+            self.camera.standard("Isométrique")
         self.camera.fit()
         self.document_changed.emit(document)
 

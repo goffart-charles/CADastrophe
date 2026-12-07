@@ -2,8 +2,13 @@
 from OCC.Core.BRepBuilderAPI import BRepBuilderAPI_MakeFace
 from OCC.Core.gp import gp_Ax3, gp_Dir, gp_Pln, gp_Pnt
 
+from .core.reference_objects import DatumPlaneObject
 from .document import Document, SceneObject
 from .geometry import REFERENCE_PLANES
+
+
+def is_origin_plane(obj):
+    return obj.plane in REFERENCE_PLANES and not isinstance(obj, DatumPlaneObject)
 
 
 def new_document(name="Pièce") -> Document:

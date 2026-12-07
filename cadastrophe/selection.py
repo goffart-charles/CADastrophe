@@ -10,6 +10,7 @@ from OCC.Core.Prs3d import (Prs3d_TypeOfHighlight_Dynamic, Prs3d_TypeOfHighlight
                             Prs3d_TypeOfHighlight_Selected, Prs3d_TypeOfHighlight_LocalSelected)
 from .document import ObjectType, SelectionItem
 from .geometry import Ray, Vec3
+from .scene import is_origin_plane
 from OCC.Core.Graphic3d import Graphic3d_ZLayerId_Top
 
 log = logging.getLogger(__name__)
@@ -118,7 +119,10 @@ class SelectionController:
         ais = self.presentations[object_id]
         self.context.Deactivate(ais)
         if obj.visible and not self.suspended:
-            if obj.plane:
+            if is_origin_plane(obj):
+                # One native owner for the entire plane, including its interior.
+                self.context.Activate(ais, 0, True)
+            elif obj.plane:
                 self.context.Activate(ais, AIS_Shape.SelectionMode(TopAbs.TopAbs_EDGE), True)
             else:
                 # Multiple native modes active together, not a per-click mode
