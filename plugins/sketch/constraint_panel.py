@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QFormLayout, QHBoxLayout, Q
                                QToolButton, QGridLayout)
 
 from cadastrophe.plugin_api import LengthSpinBox
-from .constraints import Constraint, Reference, LABELS, DIMENSIONS, POINT_KINDS, PAIR_KINDS, point
+from .constraints import Constraint, Reference, LABELS, DIMENSIONS, STRUCTURAL_RELATIONS, POINT_KINDS, PAIR_KINDS, point
 from .commands import set_constraints
 from .editing import control_points
 from .joints import joint_handles
@@ -107,7 +107,8 @@ class ConstraintPanel(QWidget):
         self.kind = QComboBox()
         self.kind.setAccessibleName("Type de contrainte")
         for key, label in LABELS.items():
-            self.kind.addItem(label, key)
+            if key not in STRUCTURAL_RELATIONS:
+                self.kind.addItem(label, key)
         self.first, self.second = QComboBox(), QComboBox()
         for combo in (self.kind, self.first, self.second):
             combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
@@ -347,12 +348,17 @@ class ConstraintPanel(QWidget):
         c = next((c for c in self.sketch.constraints if c.id == self._current_id()), None)
         if c is None:
             return
-        self._loaded_editable = not c.driven
-        self.advanced.setChecked(True)
+        structural = c.kind in STRUCTURAL_RELATIONS
+        self._loaded_editable = not c.driven and not structural
+        self.advanced.setChecked(not structural)
         self._updating = True
         try:
             if self.session.view_tools is not None:
                 self.session.view_tools.highlight_constraint(c)
+            if structural:
+                self.modify.setEnabled(False)
+                self.remove.setEnabled(True)
+                return
             self.kind.setCurrentIndex(self.kind.findData(c.kind))
             self._populate()
             self._select(self.first, c.refs[0])

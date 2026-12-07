@@ -59,7 +59,7 @@ def make_sketch(window, commands):
 def test_native_plugin_is_registered_with_contextual_drawing_actions(host):
     window, commands, model = host
     assert window.plugins._record("cadastrophe.sketch").state == "active"
-    assert window.object_types.binding("cadastrophe.sketch.sketch").codec.version == 9
+    assert window.object_types.binding("cadastrophe.sketch.sketch").codec.version == 10
     assert window.command_registry.command("cadastrophe.sketch.new").implemented
     # E3 tools exist but require the plugin's persistent editing context.
     for tool in ("line", "rectangle", "circle", "arc"):

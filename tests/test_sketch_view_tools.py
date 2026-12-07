@@ -266,6 +266,82 @@ def test_smart_dimension_two_points_uses_chosen_orientation(system, alignment, k
     assert sketch.constraints[0].value == value and session.document.history.count == 1
 
 
+@pytest.mark.parametrize(("name", "alignment", "targets"), [
+    ("XY", "horizontal", ((0, 37), (0, -37))),
+    ("XZ", "vertical", ((-48, 0), (48, 0))),
+    ("YZ", "horizontal", ((0, -37), (0, 37))),
+])
+def test_projected_dimension_preview_tracks_the_cursor_side_in_reverse_pick_order(system, name, alignment, targets):
+    from cadastrophe.plugin_api import ObjectType
+    doc = system[0].viewport.document
+    doc.remove_objects([obj.id for obj in doc.objects.values() if obj.kind is ObjectType.BODY])
+    session = begin(system, name)
+    _, commands, model, _ = system
+    geometry = (model.Point(model.Vec2(-27, -17)), model.Point(model.Vec2(31, 19)))
+    commands.add_entities(session.document, session.object_id, geometry, title="Points")
+    choose(system, "dimension")
+    panel = session.constraint_panel
+    panel.axis.setCurrentIndex(panel.axis.findData(alignment))
+    click(system, (31, 19))
+    click(system, (-27, -17))
+    for target in targets:
+        move(system, target)
+        (candidate, annotation), = session.view_tools.preview.items.values()
+        position = candidate.label_position
+        # The actual native flyout is computed during display using the
+        # projected axis, not the diagonal of the reference points.
+        expected = position.v-19 if alignment == "horizontal" else 31-position.u
+        assert annotation.GetFlyout() == pytest.approx(expected)
+        assert annotation.GetPlane().Axis().Direction().Coord() == pytest.approx(session.workplane.normal.tuple())
+    click(system, targets[-1])
+    accept_value(session, 50.)
+    sketch = session.document.objects[session.object_id].sketch
+    assert sketch.constraints[0].kind == alignment+"_distance"
+    c = sketch.constraints[0]
+    origin = sketch.entities[1].position
+    _, annotation = session.surface.presentation.annotations.items[c.id]
+    expected = c.label_position.v-origin.v if alignment == "horizontal" else origin.u-c.label_position.u
+    assert annotation.GetFlyout() == pytest.approx(expected)
+
+
+def test_smart_dimension_across_hexagon_flats_resizes_each_side(system):
+    from math import sqrt
+    from cadastrophe.geometry import Vec3
+    from cadastrophe.plugin_api import ObjectType
+    from test_sketch_creation_integrity import assert_regular
+    doc = system[0].viewport.document
+    doc.remove_objects([obj.id for obj in doc.objects.values() if obj.kind is ObjectType.BODY])
+    session = begin(system)
+    choose(system, "polygon")
+    click(system, (5, 6))
+    click(system, (30, 6))
+    doc, key = session.document, session.object_id
+    original = doc.objects[key].sketch
+    assert len(original.entities) == 6, session.error
+    choose(system, "dimension")
+    for index in (1, 4):
+        a, b = original.entities[index].start, original.entities[index].end
+        click(system, ((a.u+b.u)/2, (a.v+b.v)/2))
+    for target in ((-42, 6), (52, 6)):
+        move(system, target)
+        (candidate, annotation), = session.view_tools.preview.items.values()
+        a, b = annotation.FirstPoint(), annotation.SecondPoint()
+        direction = Vec3(*b.Coord()) - Vec3(*a.Coord())
+        normal = Vec3(*annotation.GetPlane().Axis().Direction().Coord())
+        rendered = Vec3(*a.Coord()) + normal.cross(direction.normalized()) * annotation.GetFlyout()
+        assert session.workplane.to_local(rendered)[0] == pytest.approx(candidate.label_position.u)
+    click(system, (52, 6))
+    accept_value(session, 55.)
+    changed = doc.objects[key].sketch
+    assert any(c.kind == "line_distance" and c.value == 55. for c in changed.constraints)
+    assert_regular(changed.entities, 55./sqrt(3))
+    assert tuple(e.id for e in changed.entities) == tuple(e.id for e in original.entities)
+    doc.history.undo()
+    assert doc.objects[key].sketch == original
+    doc.history.redo()
+    assert doc.objects[key].sketch == changed
+
+
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_solidworks_style_panel_and_native_dimension_visuals(system, theme):
     from cadastrophe.plugin_api import ObjectType

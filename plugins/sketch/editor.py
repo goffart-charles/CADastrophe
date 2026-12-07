@@ -430,7 +430,10 @@ class SketchEditSession:
 
     def validate_sketch(self, sketch):
         from .annotations import make_annotation
+        from .constraints import STRUCTURAL_RELATIONS
         for constraint in sketch.constraints:
+            if constraint.kind in STRUCTURAL_RELATIONS:
+                continue
             try:
                 make_annotation(sketch, constraint, self.surface.units, self.surface.pixel_ratio, self.surface.preferences.theme)
             except (TypeError, ValueError, RuntimeError) as exc:
@@ -534,7 +537,8 @@ class SketchEditSession:
         self.validate_native(entities)
         sketch = self.document.objects[self.object_id].sketch
         from .creation_relations import creation_relations
-        relations = creation_relations(sketch, entities, rectangle=self.draft.tool == "rectangle")
+        relations = creation_relations(sketch, entities, rectangle=self.draft.tool == "rectangle",
+                                       polygon=self.draft.tool == "polygon")
         self._committing = True
         try:
             add_entities(self.document, self.object_id, entities, constraints=relations,

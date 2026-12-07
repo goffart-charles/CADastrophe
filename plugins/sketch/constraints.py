@@ -9,11 +9,13 @@ LABELS = {"coincident": "Coïncidence", "horizontal": "Horizontal", "vertical": 
           "diameter": "Diamètre", "fixed": "Fixer un point", "parallel": "Parallèle",
           "perpendicular": "Perpendiculaire", "horizontal_distance": "Distance horizontale",
           "vertical_distance": "Distance verticale", "point_on_line": "Point sur une droite",
-          "line_distance": "Distance à une droite", "angle": "Angle"}
+          "line_distance": "Distance à une droite", "angle": "Angle",
+          "polygon_side": "Régularité du polygone"}
 DIMENSIONS = {"length", "distance", "radius", "diameter", "horizontal_distance", "vertical_distance", "line_distance", "angle"}
+STRUCTURAL_RELATIONS = {"polygon_side"}  # Installed by the drawing tool, not placed as viewport glyphs.
 POINT_KINDS = {"coincident", "distance", "fixed", "horizontal_distance", "vertical_distance"}
 PAIR_KINDS = {"coincident", "distance", "parallel", "perpendicular", "horizontal_distance", "vertical_distance",
-              "point_on_line", "line_distance", "angle"}
+               "point_on_line", "line_distance", "angle", "polygon_side"}
 
 
 def fixed_point_aliases(constraints):
@@ -106,6 +108,10 @@ class Constraint:
         elif self.kind == "fixed":
             if type(self.value) is not Vec2:
                 raise ValueError("Une position de fixation est requise.")
+        elif self.kind == "polygon_side":
+            finite(self.value)
+            if not 0 < self.value < 2*pi:
+                raise ValueError("Rotation de côté de polygone invalide.")
         elif self.value is not None:
             raise ValueError("Cette relation ne possède pas de valeur.")
 

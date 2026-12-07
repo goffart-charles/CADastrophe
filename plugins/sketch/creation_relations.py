@@ -1,10 +1,10 @@
 """Construction rules persisted with the primitive, never post-solve glue."""
 from .constraints import Constraint, Reference
-from math import hypot
+from math import hypot, tau
 from .model import Segment, Point, Arc, Circle, Ellipse
 
 
-def creation_relations(sketch, entities, *, rectangle=False):
+def creation_relations(sketch, entities, *, rectangle=False, polygon=False):
     parent = {}
 
     def root(ref):
@@ -49,4 +49,10 @@ def creation_relations(sketch, entities, *, rectangle=False):
     if rectangle:
         result.extend(Constraint("horizontal" if abs(e.end.v-e.start.v) < abs(e.end.u-e.start.u) else "vertical", (Reference(e.id),))
                       for e in entities)
+    if polygon:
+        # The closed chain already determines the last side. The other side
+        # vectors are rotations of the first, so they all scale together.
+        first = Reference(entities[0].id)
+        result.extend(Constraint("polygon_side", (first, Reference(edge.id)), tau*i/len(entities))
+                      for i, edge in enumerate(entities[1:-1], 1))
     return tuple(result)

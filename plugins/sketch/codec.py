@@ -171,11 +171,16 @@ def _decode_image(data):
 
 
 def migrate_sketch(version, data):
+    if version == 9:
+        # Legacy segment chains keep their existing relations; regularity is
+        # explicit only for polygons drawn with the new tool.
+        _fields(data, "support entities constraints external patterns reference_image")
+        return data
     if version != 8:
         raise ValueError(f"Version du type {TYPE_ID} non prise en charge : {version}.")
     _fields(data, "support entities constraints external patterns")
     return dict(data, reference_image=None)
 
 
-CODEC = ObjectCodec(TYPE_ID, SketchObject, 9, encode, decode, validate_references=validate_references,
+CODEC = ObjectCodec(TYPE_ID, SketchObject, 10, encode, decode, validate_references=validate_references,
                     clipboard_references=recipe_references, clipboard_remap=remap_sketch, migrate=migrate_sketch)

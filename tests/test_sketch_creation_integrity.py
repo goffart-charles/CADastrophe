@@ -47,7 +47,7 @@ def draft_entities(tool):
 def test_closed_drawing_tools_have_valid_native_faces_before_and_after_edit(tool, registry, tmp_path):
     document, obj = setup_document()
     entities = draft_entities(tool)
-    relations = creation_relations(obj.sketch, entities, rectangle=tool == 'rectangle')
+    relations = creation_relations(obj.sketch, entities, rectangle=tool == 'rectangle', polygon=tool == 'polygon')
     add_entities(document, obj.id, entities, title='Dessiner', constraints=relations)
     original = document.objects[obj.id].sketch
     faces = build_faces(original)
@@ -58,6 +58,8 @@ def test_closed_drawing_tools_have_valid_native_faces_before_and_after_edit(tool
         changed = document.objects[obj.id].sketch
         actual = changed.entity(entities[0].id)
         assert hypot(actual.end.u-actual.start.u, actual.end.v-actual.start.v) == pytest.approx(55.)
+        if tool == 'polygon':
+            assert_regular(changed.entities, 55.)
     elif tool == 'circle':
         relation = Constraint('radius', (Reference(entities[0].id),), 55.)
         set_constraints(document, obj.id, (*original.constraints, relation))
@@ -85,6 +87,36 @@ def test_closed_drawing_tools_have_valid_native_faces_before_and_after_edit(tool
         document.history.redo()
         assert document.objects[obj.id].sketch == changed
     export_example(document, registry, tool)
+
+
+def assert_regular(entities, expected_length):
+    from math import atan2, tau
+    vectors = [(e.end.u-e.start.u, e.end.v-e.start.v) for e in entities]
+    for i, (du, dv) in enumerate(vectors):
+        eu, ev = vectors[(i+1) % len(vectors)]
+        assert hypot(du, dv) == pytest.approx(expected_length)
+        assert atan2(du*ev-dv*eu, du*eu+dv*ev) == pytest.approx(tau/len(vectors))
+        end, start = entities[i].end, entities[(i+1) % len(vectors)].start
+        assert (end.u, end.v) == pytest.approx((start.u, start.v), abs=1e-8)
+
+
+@pytest.mark.parametrize("count,inscribed", [(3, False), (5, True), (64, False)])
+def test_regular_polygon_preserves_geometry_at_tool_limits(count, inscribed):
+    doc, obj = setup_document()
+    draft = DrawingController()
+    draft.select("polygon")
+    draft.polygon_sides, draft.polygon_inscribed = count, inscribed
+    draft.click(Vec2(15, -6))
+    entities = draft.click(Vec2(35, 9))
+    relations = creation_relations(obj.sketch, entities, polygon=True)
+    add_entities(doc, obj.id, entities, constraints=relations, title="Dessiner un polygone")
+    original = doc.objects[obj.id].sketch
+    assert solve(original).dof == 4
+    dimension = Constraint("length", (Reference(entities[-1].id),), 11.)
+    set_constraints(doc, obj.id, (*original.constraints, dimension))
+    changed = doc.objects[obj.id].sketch
+    assert_regular(changed.entities, 11.)
+    assert solve(changed).dof == 3
 
 
 def test_origin_is_a_fixed_reference_without_profile_geometry_and_can_drive_dimensions(registry, tmp_path):

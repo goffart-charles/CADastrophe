@@ -2,13 +2,13 @@
 from OCC.Core.PrsDim import PrsDim_LengthDimension, PrsDim_RadiusDimension, PrsDim_DiameterDimension, PrsDim_AngleDimension
 from math import degrees
 from math import hypot
-from OCC.Core.Prs3d import Prs3d_DimensionAspect
+from OCC.Core.Prs3d import Prs3d_DimensionAspect, Prs3d_DTHP_Center, Prs3d_DTHP_Left, Prs3d_DTHP_Right
 from OCC.Core.Quantity import Quantity_Color, Quantity_TOC_sRGB
 from OCC.Core.Graphic3d import Graphic3d_ZLayerId_Topmost
 from OCC.Core.gp import gp_Pnt, gp_Dir, gp_Pln, gp_Ax2, gp_Circ, gp_Trsf, gp_Vec
 from OCC.Core.TopLoc import TopLoc_Location
 
-from .constraints import DIMENSIONS, point
+from .constraints import DIMENSIONS, STRUCTURAL_RELATIONS, point
 from .model import Segment, Vec2
 from .editing import control_points
 from .dimension_geometry import points, label_position, angle_geometry
@@ -19,16 +19,17 @@ def make_annotation(sketch, constraint, units, ratio, theme, *, selected=False, 
     frame = sketch.support.frame
     def world(p):
         return gp_Pnt(*frame.to_world(p.u, p.v).tuple())
-    position = world(label_position(sketch, constraint) if position is None else position)
+    position = label_position(sketch, constraint) if position is None else position
     color = Quantity_Color(*( (1., .5, 0.) if selected else
         ((.88, .9, .94) if theme == "dark" else (.12, .13, .15)) if constraint.kind in DIMENSIONS else
         ((.35, .85, .4) if theme == "dark" else (.12, .55, .18))), Quantity_TOC_sRGB)
     if constraint.kind not in DIMENSIONS:
         # Visibility is tested at the anchor before display. Rendering the
         # whole bitmap in the overlay avoids slicing it with an oblique face.
-        ais = relation_marker(constraint.kind,position,ratio,theme,selected)
+        ais = relation_marker(constraint.kind,world(position),ratio,theme,selected)
     else:
         plane = gp_Pln(gp_Pnt(*frame.origin.tuple()), gp_Dir(*frame.normal.tuple()))
+        projected = constraint.kind in {"horizontal_distance", "vertical_distance"}
         if constraint.kind == "angle":
             ais = PrsDim_AngleDimension(*(world(p) for p in angle_geometry(sketch, constraint.refs)))
         elif constraint.kind in {"radius", "diameter"}:
@@ -37,9 +38,16 @@ def make_annotation(sketch, constraint, units, ratio, theme, *, selected=False, 
             ais = PrsDim_RadiusDimension(circle) if constraint.kind == "radius" else PrsDim_DiameterDimension(circle, plane)
         else:
             a, b = points(sketch, constraint.kind, constraint.refs)
+            if projected:
+                # SetTextPosition computes its flyout from the diagonal between
+                # the reference points, not from the projected dimension axis.
+                horizontal = constraint.kind == "horizontal_distance"
+                along = (lambda p: p.u) if horizontal else (lambda p: p.v)
+                if along(a) > along(b):
+                    a, b = b, a
             ais = PrsDim_LengthDimension(world(a), world(b), plane)
-            if constraint.kind in {"horizontal_distance", "vertical_distance"}:
-                ais.SetDirection(gp_Dir(*(frame.u if constraint.kind == "horizontal_distance" else frame.v).tuple()))
+            if projected:
+                ais.SetDirection(gp_Dir(*(frame.u if horizontal else frame.v).tuple()))
         aspect = Prs3d_DimensionAspect()
         aspect.MakeText3d(False)
         aspect.MakeArrows3d(False)
@@ -48,7 +56,23 @@ def make_annotation(sketch, constraint, units, ratio, theme, *, selected=False, 
         aspect.TextAspect().SetFont("Arial")
         aspect.ArrowAspect().SetLength(1.5)
         aspect.SetCommonColor(color)
+        if projected:
+            # A positive flyout is normal × dimension direction: +V for U,
+            # −U for V. The native projected dimension measures from b.
+            offset = along(position)
+            if offset < along(a):
+                aspect.SetTextHorizontalPosition(Prs3d_DTHP_Left)
+                aspect.SetExtensionSize(max(0., along(a)-offset-aspect.ArrowAspect().Length()))
+            elif offset > along(b):
+                aspect.SetTextHorizontalPosition(Prs3d_DTHP_Right)
+                aspect.SetExtensionSize(max(0., offset-along(b)-aspect.ArrowAspect().Length()))
+            else:
+                aspect.SetTextHorizontalPosition(Prs3d_DTHP_Center)
+            ais.SetFlyout(position.v-b.v if horizontal else b.u-position.u)
         ais.SetDimensionAspect(aspect)
+        if not projected:
+            ais.SetFlyout(8.)
+            ais.SetTextPosition(world(position))
         # PrsDim_AngleDimension appends its own degree symbol.
         value = (f"{degrees(constraint.value):.2f}" if constraint.kind == "angle" else
                  f"{units.to_display(constraint.value):.{units.decimals}f}")
@@ -58,8 +82,6 @@ def make_annotation(sketch, constraint, units, ratio, theme, *, selected=False, 
             value = "(" + value + ")"
         ais.SetCustomValue(value)
         ais.SetSelToleranceForText2d(5*ratio)
-        ais.SetFlyout(8.)
-        ais.SetTextPosition(position)
         if not ais.IsValid():
             raise ValueError("La géométrie ne permet pas d’afficher cette cote.")
     if constraint.kind in DIMENSIONS:
@@ -108,6 +130,8 @@ class Annotations:
         slots = {}
         prepared,anchors = [],{}
         for constraint in sketch.constraints:
+            if constraint.kind in STRUCTURAL_RELATIONS:
+                continue
             if not editing and constraint.kind not in DIMENSIONS:
                 continue
             position = None

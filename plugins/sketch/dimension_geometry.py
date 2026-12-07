@@ -59,6 +59,10 @@ def label_position(sketch, constraint):
         return Vec2(e.center.u+e.radius*1.4, e.center.v+e.radius*.8)
     if constraint.kind in {"length", "distance", "horizontal_distance", "vertical_distance", "line_distance"}:
         a, b = points(sketch, constraint.kind, constraint.refs)
+        if constraint.kind == "horizontal_distance":
+            return Vec2((a.u+b.u)/2, max(a.v, b.v)+8)
+        if constraint.kind == "vertical_distance":
+            return Vec2(max(a.u, b.u)+8, (a.v+b.v)/2)
         length = max(hypot(b.u-a.u, b.v-a.v), 1e-8)
         return Vec2((a.u+b.u)/2-(b.v-a.v)/length*8, (a.v+b.v)/2+(b.u-a.u)/length*8)
     e = sketch.entity(constraint.refs[0].entity_id)

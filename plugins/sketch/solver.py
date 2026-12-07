@@ -19,6 +19,7 @@ RANK_CUTOFF = 1e-8
 MAX_VARIABLES = 256
 MAX_EQUATIONS = 512
 MAX_TOTAL_EQUATIONS = 32768
+VECTOR_RELATIONS = {"coincident", "fixed", "polygon_side"}
 
 
 @dataclass(frozen=True)
@@ -79,10 +80,14 @@ class System:
         self.row_constraints = []
         self.signs = {}
         self.angle_scales = {}
+        self.side_rotations = {}
         for c in sketch.constraints:
-            size = 2 if c.kind in {"coincident", "fixed"} else 1
+            size = 2 if c.kind in VECTOR_RELATIONS else 1
             self.row_constraints.extend([c] * size)
-            if c.kind in {"horizontal_distance", "vertical_distance"}:
+            if c.kind == "polygon_side":
+                u, v = cos(c.value), sin(c.value)
+                self.side_rotations[c.id] = np.asarray(((u, -v), (v, u)))
+            elif c.kind in {"horizontal_distance", "vertical_distance"}:
                 delta = self.at(self.x, c.refs[0])-self.at(self.x, c.refs[1])
                 self.signs[c.id] = 1 if delta[0 if c.kind == "horizontal_distance" else 1] >= 0 else -1
             elif c.kind == "line_distance":
@@ -149,6 +154,9 @@ class System:
                 rows.append(distance if kind == "point_on_line" else self.signs[c.id]*distance-c.value)
             elif kind in {"radius", "diameter"}:
                 rows.append(p[2]*(2 if kind == "diameter" else 1)-c.value)
+            elif kind == "polygon_side":
+                q = self.values(x, refs[1].entity_id)
+                rows.extend((q[2:4]-q[:2]) - self.side_rotations[c.id]@(p[2:4]-p[:2]))
             else:
                 delta = p[2:4]-p[:2]
                 if kind in {"horizontal", "vertical"}:
@@ -219,6 +227,9 @@ class System:
                 rows.append(grad*(self.signs[c.id] if kind == "line_distance" else 1))
             elif kind in {"radius", "diameter"}:
                 rows.append(j[2]*(2 if kind == "diameter" else 1))
+            elif kind == "polygon_side":
+                qj = variables(refs[1].entity_id)
+                rows.extend((qj[2:4]-qj[:2]) - self.side_rotations[c.id]@(j[2:4]-j[:2]))
             else:
                 a, da = p[2:4]-p[:2], j[2:4]-j[:2]
                 la = max(float(np.linalg.norm(a)),1e-12)
@@ -267,7 +278,7 @@ class System:
 
         rows, indices, offset = [], [], 0
         for c in self.sketch.constraints:
-            size = 2 if c.kind in {"coincident", "fixed"} else 1
+            size = 2 if c.kind in VECTOR_RELATIONS else 1
             matrix = None
             if c.kind in {"coincident", "fixed", "horizontal_distance", "vertical_distance"}:
                 a = at(c.refs[0])
@@ -286,6 +297,10 @@ class System:
                         axis = 1 if c.kind == "horizontal" else 0
                         matrix[0, sl.start+axis] = -1
                         matrix[0, sl.start+axis+2] = 1
+            elif c.kind == "polygon_side":
+                def side(ref):
+                    return at(replace(ref, part="end")) - at(replace(ref, part="start"))
+                matrix = side(c.refs[1]) - self.side_rotations[c.id]@side(c.refs[0])
             if matrix is not None:
                 rows.extend(matrix)
                 indices.extend(range(offset, offset+size))
@@ -467,7 +482,7 @@ def _components_run(sketch, *, update, max_iterations=60, time_budget=1.):
     if type(max_iterations) is not int or max_iterations < 0 or not np.isfinite(time_budget) or time_budget < 0:
         raise ValueError("Budgets de résolution invalides")
     total = sum(len(parameters(entity)) for entity in sketch.entities)
-    equations = sum(2 if c.kind in {"fixed", "coincident"} else 1 for c in sketch.constraints)
+    equations = sum(2 if c.kind in VECTOR_RELATIONS else 1 for c in sketch.constraints)
     if total > MAX_TOTAL_VARIABLES or equations > MAX_TOTAL_EQUATIONS:
         return Result(False, sketch, None, None, float("inf"), "Résolution indisponible : esquisse trop volumineuse.",
                       termination="limit")
