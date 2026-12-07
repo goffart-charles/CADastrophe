@@ -30,7 +30,7 @@ def dimensions(objects):
             continue
         # Explicit recipe fields: topology indices, tolerances, revisions and
         # booleans must never accidentally become public driving dimensions.
-        keys = ("depth", "start_offset", "size", "size2", "angle", "thickness", "distance", "roll", "count", "spacing")
+        keys = ("depth", "start_offset", "opposite_depth", "size", "size2", "angle", "thickness", "distance", "roll", "count", "spacing")
         number = 0
         for key in keys:
             value = getattr(params, key, None)

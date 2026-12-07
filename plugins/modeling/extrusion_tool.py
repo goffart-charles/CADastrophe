@@ -3,6 +3,7 @@ from dataclasses import fields, replace
 from uuid import uuid4
 
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QFormLayout, QCheckBox, QLabel, QComboBox
+from .extrusion_direction import OppositeDirectionFields
 from .selection_field import SelectionField
 
 from cadastrophe.plugin_api import LengthSpinBox
@@ -94,6 +95,10 @@ class ExtrusionSession:
             form.addRow("Décalage du départ", self.start_offset)
         form.addRow(self.extent_label, self.depth)
         form.addRow(self.reverse)
+        self.opposite = None
+        if self.uses_end_condition:
+            self.reverse.setToolTip("Inverse la direction principale et, si activée, la direction opposée.")
+            self.opposite = OppositeDirectionFields(form, self.services.display_units, changed, cut=self.is_cut)
         if self.is_cut:
             self.merge.hide()
         else:
@@ -132,6 +137,8 @@ class ExtrusionSession:
         equation_fields = {getattr(self, "equation_extent", "depth"): self.depth}
         if self.start_offset is not None:
             equation_fields["start_offset"] = self.start_offset
+        if self.opposite is not None:
+            equation_fields["opposite_depth"] = self.opposite.depth
         bind_fields(self, equation_fields)
         return self.editor
 
@@ -336,20 +343,28 @@ class ExtrusionSession:
         if end_condition == "blind":
             self.depth.interpretText()
         depth = self.depth.internal_value if end_condition == "blind" else None
-        offset = read_start_offset(self.start_offset)
-        reverse = self.reverse.isChecked()
         merge, target_id = self.merge.isChecked(), self.body.value
+        params = ExtrusionParameters(depth=depth, reversed=self.reverse.isChecked(), end_condition=end_condition,
+                                    merge_result=merge and not self.is_cut, contours=self.selected_regions,
+                                    start_offset=read_start_offset(self.start_offset), **self.opposite.read())
         key = (tuple((key, id(obj)) for key, obj in self.document.objects.items()),
-               self.source.value, self.selected_regions, depth, reverse, merge, target_id, end_condition, offset)
+               self.source.value, params, target_id)
+        formulas = tuple(widget.equation_expression() for widget in self.equation_fields.values() if widget.isEnabled())
+        if formulas != getattr(self, "_preview_formulas", None):
+            self._insertion_prepared = None
+            self._preview_formulas = formulas
         if key != self._cache_key:
             self._insertion_prepared = None
             if self.is_cut:
                 self._result = self.extrusions.cut_plan(self.document, self.source.value, depth,
-                    target_id=target_id, reversed=reverse, contour_ids=self.selected_regions, end_condition=end_condition)
+                    target_id=target_id, reversed=params.reversed, contour_ids=params.contours,
+                    end_condition=end_condition, opposite_condition=params.opposite_condition,
+                    opposite_depth=params.opposite_depth)
             else:
                 self._result = self.extrusions.plan(self.document, self.source.value, depth,
-                    merge=merge, target_id=target_id, reversed=reverse, contour_ids=self.selected_regions,
-                    start_offset=offset)
+                    merge=merge, target_id=target_id, reversed=params.reversed, contour_ids=params.contours,
+                    start_offset=params.start_offset, opposite_depth=params.opposite_depth)
+            self._result_parameters = params
             self._cache_key = key
         self.preview_hidden_ids = tuple(part.target_id for part in self._result.parts if part.target_id is not None)
         self.preview_parts = tuple((part.shape,
@@ -392,7 +407,6 @@ class ExtrusionSession:
             supports = next(iter(contexts))  # Reusing a sketch retains its original support, never a later face.
         index = 1 + sum(isinstance(obj, ExtrusionFeature) for obj in document.objects.values())
         prefix = "Enlèvement-Extrusion" if self.is_cut else "Bossage-Extrusion"
-        end_condition = self.condition.currentData() if self.is_cut else "blind"
         names = {obj.name for obj in document.objects.values()}
         objects, results, prefixes = [], {}, {}
         for ordinal, part in enumerate(self._result.parts):
@@ -405,10 +419,7 @@ class ExtrusionSession:
                 id=self.feature_id if ordinal == 0 else str(uuid4()), kind=ObjectType.FEATURE,
                 body_id=body_id, operation=Operation.CUT if self.is_cut else Operation.BOSS if merge else Operation.NEW_BODY,
                 source=SketchInput(sketch.id, tuple(supports)),
-                 parameters=ExtrusionParameters(depth=self.depth.internal_value if end_condition == "blind" else None,
-                     end_condition=end_condition, reversed=self.reverse.isChecked(),
-                     merge_result=merge and not self.is_cut, contours=part.contours,
-                     start_offset=read_start_offset(self.start_offset)))
+                 parameters=replace(self._result_parameters, merge_result=merge and not self.is_cut, contours=part.contours))
             states = {}
             if merge:
                 if isinstance(target, BodyObject):
@@ -427,6 +438,8 @@ class ExtrusionSession:
             prefixes[body.id] = states
             names.update((body.name, feature.name))
         from cadastrophe.core.body_history import preview_construction_steps, affected_bodies
+        from cadastrophe.plugin_api import equation_recipe
+        objects = tuple(equation_recipe(self, o) if hasattr(o, "parameters") else o for o in objects)
         candidate = {**document.objects, **{o.id: o for o in objects}}
         results, prefixes = yield from preview_construction_steps(document, candidate,
             affected_bodies(candidate, (o.id for o in objects)), self.extrusions.evaluator,
@@ -437,8 +450,6 @@ class ExtrusionSession:
                     state = prefixes[obj.body_id][BodyStateRef(obj.body_id, obj.id)]
                     if state.status is not ResultStatus.READY:
                         raise ValueError(state.message)
-        from cadastrophe.plugin_api import equation_recipe
-        objects = tuple(equation_recipe(self, o) if hasattr(o, "parameters") else o for o in objects)
         return objects, results, prefixes
 
     def commit(self, document, preview):

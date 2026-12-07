@@ -4,12 +4,13 @@ from dataclasses import replace
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QFormLayout, QLabel, QCheckBox, QComboBox
 
 from cadastrophe.document import SceneObject
-from cadastrophe.plugin_api import LengthSpinBox
+from cadastrophe.plugin_api import LengthSpinBox, equation_recipe
 from cadastrophe.core.body_history import preview_feature_steps, rollback_hidden_ids
 from cadastrophe.core.feature_model import Operation, BodyStateRef, ResultStatus
 from cadastrophe.core.computation import complete, cooperative_required
 from .recipe_session import inherited_faces
 from .extrusion_tool import read_start_offset, start_offset_editor
+from .extrusion_direction import OppositeDirectionFields
 
 
 class FeatureEditSession:
@@ -63,7 +64,10 @@ class FeatureEditSession:
         form.addRow("Profondeur", self.depth)
         self.reverse = QCheckBox("Inverser la direction")
         self.reverse.setChecked(params.reversed)
+        self.reverse.setToolTip("Inverse la direction principale et, si activée, la direction opposée.")
         form.addRow(self.reverse)
+        self.opposite = OppositeDirectionFields(form, self.services.display_units, changed,
+            cut=self.feature.operation is Operation.CUT, condition=params.opposite_condition, depth=params.opposite_depth)
         layout.addLayout(form)
         hint = QLabel("L’objet est affiché à cette étape de son historique. Les fonctions suivantes sont réappliquées à la validation. Entrée : valider · Échap : annuler.")
         hint.setWordWrap(True)
@@ -79,7 +83,7 @@ class FeatureEditSession:
         condition_changed()
         self.editor.setFocusProxy(self.depth if self.depth.isEnabled() else self.condition)
         from cadastrophe.plugin_api import bind_fields
-        fields = {"depth": self.depth}
+        fields = {"depth": self.depth, "opposite_depth": self.opposite.depth}
         if self.start_offset is not None:
             fields["start_offset"] = self.start_offset
         bind_fields(self, fields)
@@ -101,9 +105,10 @@ class FeatureEditSession:
             self.depth.interpretText()
         params = replace(self.feature.parameters, depth=self.depth.internal_value if condition == "blind" else None,
                          reversed=self.reverse.isChecked(), end_condition=condition,
-                         start_offset=read_start_offset(self.start_offset))
-        if params != self._key:
-            candidate = replace(self.feature, parameters=params)
+                         start_offset=read_start_offset(self.start_offset), **self.opposite.read())
+        candidate = equation_recipe(self, replace(self.feature, parameters=params))
+        key = (params, candidate.expressions)
+        if key != self._key:
             results, prefixes = yield from preview_feature_steps(self.document, candidate,
                 self.extrusions.evaluator, strict=False, cache=self._preview_cache)
             current = prefixes[candidate.body_id][BodyStateRef(candidate.body_id, candidate.id)]
@@ -114,7 +119,7 @@ class FeatureEditSession:
             self.commit_error = ""
             self._final_results, self._final_prefixes = results, prefixes
             self.rebuild_warning = next((r.message for r in self._final_results.values() if r.shape is None), "")
-            self._key = params
+            self._key = key
         visible = [key for key in self._results if self.document.objects[key].visible]
         self.preview_hidden_ids = tuple(key for key in rollback_hidden_ids(self.document.objects, self.feature)
                                         if self.document.objects[key].visible)
@@ -129,8 +134,7 @@ class FeatureEditSession:
             raise ValueError("La fonction source a changé.")
         if self.commit_error:
             raise ValueError(self.commit_error)
-        from cadastrophe.plugin_api import equation_recipe
-        document.update_construction((equation_recipe(self, self._candidate),), title=self.title,
+        document.update_construction((self._candidate,), title=self.title,
                                      results=self._final_results, prefixes=self._final_prefixes)
         document.select_objects((self.feature.id,))
         self.committed = True

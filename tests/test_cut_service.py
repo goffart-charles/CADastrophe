@@ -34,6 +34,14 @@ def test_read_only_cut_and_through_all_follow_current_target(harness):
         assert snapshot(doc) == before
 
 
+def test_two_sided_through_all_can_start_on_the_target_boundary(harness):
+    doc, source, base, service, _ = cut_setup(harness)
+    result = service.build_cut(doc, source.id, base.id, None, end_condition="through_all",
+                               opposite_condition="through_all")
+    assert result.success, result.message
+    assert result.volume == pytest.approx((6000-25*pi)*20)
+
+
 @pytest.mark.parametrize("options", [dict(depth=0), dict(depth=-1), dict(depth=float("nan")),
     dict(depth=None), dict(depth=5, reversed=1), dict(depth=5, tolerance=0),
     dict(depth=5, end_condition="through_all"), dict(depth=None, end_condition="unknown")])

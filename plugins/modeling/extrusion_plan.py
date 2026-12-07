@@ -25,11 +25,11 @@ class ExtrusionPlan:
     translation: tuple[float, float, float]
 
 
-def prisms(service, document, sketch_id, depth, *, reversed=False, start_offset=0., contour_ids=(),
+def prisms(service, document, sketch_id, depth, *, reversed=False, start_offset=0., opposite_depth=None, contour_ids=(),
            tolerance=1e-7, support_shapes=None, trace=None):
     if service.closed:
         raise RuntimeError("Le service d’extrusion est fermé.")
-    error = validate_options(depth, reversed, tolerance)
+    error = validate_options(depth, reversed, tolerance, opposite_depth=opposite_depth)
     if error:
         raise ValueError(error.message)
     faces = service.region_faces(document, sketch_id, contour_ids=contour_ids,
@@ -37,7 +37,7 @@ def prisms(service, document, sketch_id, depth, *, reversed=False, start_offset=
     results = []
     for region in faces.regions:
         result = extrude_face(region.face, depth, reversed=reversed, start_offset=start_offset,
-                              tolerance=faces.tolerance, trace=trace)
+                              opposite_depth=opposite_depth, tolerance=faces.tolerance, trace=trace)
         if not result.success:
             raise ValueError(result.message)
         results.append((region.id, result))

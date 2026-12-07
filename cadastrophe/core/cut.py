@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from itertools import product
 from math import isfinite, ulp
 
-from .extrusion import ExtrusionDiagnostic, _positive_finite
+from .extrusion import ExtrusionDiagnostic, _positive_finite, extrude_face
 
 
 @dataclass(frozen=True)
@@ -141,7 +141,7 @@ def cut_solid(base, tool, *, tolerance=1e-7, base_faces=None, trace=None, allow_
         return failure("native_error", f"Enlèvement impossible : {exc}")
 
 
-def through_all_depth(base, face, *, reversed=False, tolerance=1e-7):
+def through_all_depth(base, face, *, reversed=False, tolerance=1e-7, allow_empty=False):
     """Bound the current target in the oriented profile direction, plus margin.
 
     This derived length is never a stored replacement for the through_all recipe.
@@ -172,6 +172,8 @@ def through_all_depth(base, face, *, reversed=False, tolerance=1e-7):
     far = max(sum((p[i]-origin[i])*normal[i] for i in range(3))
               for p in product(*((coordinates[i], coordinates[i+3]) for i in range(3))))
     if far <= max(tolerance, 1e-7)*2:
+        if allow_empty:
+            return 0.
         raise ValueError("Le corps cible est derrière le plan de coupe ; inversez la direction.")
     span = max(coordinates[i+3]-coordinates[i] for i in range(3))
     margin = max(100*max(tolerance, 1e-7), span*1e-6,
@@ -180,3 +182,18 @@ def through_all_depth(base, face, *, reversed=False, tolerance=1e-7):
     if not _positive_finite(depth):
         raise ValueError("La profondeur de traversée n’est pas représentable.")
     return depth
+
+
+def cut_prism(base, face, parameters, *, tolerance=1e-7, trace=None):
+    """Resolve each through-all extent against the same, uncut target."""
+    both = parameters.opposite_condition is not None
+
+    def extent(depth, condition, reversed):
+        if condition == "through_all":
+            return through_all_depth(base, face, reversed=reversed, tolerance=tolerance, allow_empty=both)
+        return depth
+
+    depth = extent(parameters.depth, parameters.end_condition, parameters.reversed)
+    opposite = extent(parameters.opposite_depth, parameters.opposite_condition, not parameters.reversed)
+    return extrude_face(face, depth, reversed=parameters.reversed, opposite_depth=opposite,
+                        tolerance=tolerance, trace=trace)

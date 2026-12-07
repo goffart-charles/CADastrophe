@@ -1,9 +1,9 @@
 """Read-only subtractive extrusion over public sketch profiles and core OCCT."""
-from cadastrophe.core.cut import cut_solid, through_all_depth, failure
-from cadastrophe.core.extrusion import extrude_face, validate_options
+from cadastrophe.core.cut import cut_solid, cut_prism, failure
+from cadastrophe.core.extrusion import validate_options
 from cadastrophe.core.body_history import body_result
 from cadastrophe.core.feature_objects import BodyObject
-from cadastrophe.core.feature_model import ResultStatus
+from cadastrophe.core.feature_model import ExtrusionParameters, ResultStatus
 from cadastrophe.document import SceneObject, ObjectType
 from .extrusion_plan import PlannedBody, ExtrusionPlan
 from cadastrophe.core.history_position import context_object
@@ -24,7 +24,8 @@ def target_body(document, target_id):
 
 
 def cut_shape(service, document, sketch_id, base, depth, *, end_condition="blind", reversed=False,
-              contour_ids=(), tolerance=1e-7, support_shapes=None, trace=None):
+              opposite_condition=None, opposite_depth=None, contour_ids=(), tolerance=1e-7,
+              support_shapes=None, trace=None):
     if service.closed:
         raise RuntimeError("Le service d’extrusion est fermé.")
     if end_condition not in ("blind", "through_all") or (end_condition == "through_all" and depth is not None):
@@ -33,15 +34,15 @@ def cut_shape(service, document, sketch_id, base, depth, *, end_condition="blind
     if error:
         return failure(error.diagnostics[0].code, error.message), None
     try:
+        parameters = ExtrusionParameters(depth=depth, reversed=reversed, end_condition=end_condition,
+                                         opposite_condition=opposite_condition, opposite_depth=opposite_depth)
         faces = service.region_faces(document, sketch_id, contour_ids=contour_ids,
                                           tolerance=tolerance, support_shapes=support_shapes)
         if not faces.regions:
             return failure("missing_profile", "Sélectionnez une région fermée à enlever."), None
         tools = []
         for region in faces.regions:
-            extent = depth if end_condition == "blind" else through_all_depth(
-                base, region.face, reversed=reversed, tolerance=faces.tolerance)
-            prism = extrude_face(region.face, extent, reversed=reversed, tolerance=faces.tolerance, trace=trace)
+            prism = cut_prism(base, region.face, parameters, tolerance=faces.tolerance, trace=trace)
             if not prism.success:
                 return failure(prism.diagnostics[0].code, prism.message), None
             tools.append(prism)

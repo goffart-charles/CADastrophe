@@ -25,11 +25,11 @@ class Extrusions:
         provider = getattr(self._profiles, "to_region_faces", self._profiles.to_faces)
         return provider(*args, **kwargs)
 
-    def build(self, document, sketch_id, depth, *, reversed=False, start_offset=0., contour_ids=(),
+    def build(self, document, sketch_id, depth, *, reversed=False, start_offset=0., opposite_depth=None, contour_ids=(),
               tolerance=1e-7, support_shapes=None, trace=None):
         if self.closed:
             raise RuntimeError("Le service d'extrusion est fermé.")
-        error = validate_options(depth, reversed, tolerance)
+        error = validate_options(depth, reversed, tolerance, opposite_depth=opposite_depth)
         if error is not None:
             return error
         snapshots = dict(document.objects)
@@ -43,7 +43,7 @@ class Extrusions:
                            (region.id for region in profiles.regions))
         region = profiles.regions[0]
         result = extrude_face(region.face, depth, reversed=reversed, start_offset=start_offset,
-                              tolerance=profiles.tolerance, trace=trace)
+                              opposite_depth=opposite_depth, tolerance=profiles.tolerance, trace=trace)
         if set(document.objects) != set(snapshots) or any(document.objects[key] is not obj for key, obj in snapshots.items()):
             return failure("stale_input", "Le document a changé pendant le calcul ; l'extrusion est abandonnée.")
         if not result.success:

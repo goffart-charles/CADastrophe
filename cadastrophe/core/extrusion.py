@@ -53,10 +53,12 @@ def failure(code, message, region_ids=()):
     return ExtrusionResult(False, diagnostics=(ExtrusionDiagnostic(code, message, tuple(region_ids)),))
 
 
-def validate_options(depth, reversed=False, tolerance=1e-7):
+def validate_options(depth, reversed=False, tolerance=1e-7, *, opposite_depth=None):
     """Return an input diagnostic, or None; no geometry or native import needed."""
     if not _positive_finite(depth):
         return failure("invalid_depth", "La profondeur doit être un nombre positif fini en mm.")
+    if opposite_depth is not None and not _positive_finite(opposite_depth):
+        return failure("invalid_depth", "La profondeur opposée doit être un nombre positif fini en mm.")
     if type(reversed) is not bool:
         return failure("invalid_direction", "Le sens inversé doit être booléen.")
     if not _positive_finite(tolerance):
@@ -64,14 +66,20 @@ def validate_options(depth, reversed=False, tolerance=1e-7):
     return None
 
 
-def extrude_face(face, depth, *, reversed=False, start_offset=0., tolerance=1e-7, trace=None):
+def extrude_face(face, depth, *, reversed=False, start_offset=0., opposite_depth=None, tolerance=1e-7, trace=None):
     """Return a checked single solid along the face's oriented plane normal.
 
     The input must be one bounded planar face, typically produced by X2. Multiple
     regions must be selected/split explicitly by the caller; no compound input
-    is accepted. The signed start offset is measured along the extrusion direction.
+    is accepted. Both extents are measured from the same (possibly shifted)
+    plane. Use one native prism to avoid a seam at that plane.
     """
-    error = validate_options(depth, reversed, tolerance)
+    two_sided = opposite_depth is not None
+    if two_sided and not all(type(value) in (int, float) and (value == 0 or _positive_finite(value))
+                             for value in (depth, opposite_depth)):
+        return failure("invalid_depth", "Les profondeurs doivent être des longueurs finies et positives.")
+    span = depth + opposite_depth if two_sided else depth
+    error = validate_options(span, reversed, tolerance)
     if error is not None:
         return error
     if type(start_offset) not in (int, float) or not -float("inf") < start_offset < float("inf"):
@@ -118,17 +126,23 @@ def extrude_face(face, depth, *, reversed=False, start_offset=0., tolerance=1e-7
             return failure("numerical_error", "Le profil possède des limites non finies.")
         linear_tolerance = max(float(tolerance), 1e-7, 8*ulp(max(abs(value) for value in coordinates)),
                                *(BRep_Tool.Tolerance(topods.Vertex(vertex)) for vertex in items(face, TopAbs_VERTEX)))
-        if depth <= linear_tolerance:
+        extents = (depth, opposite_depth) if two_sided else (depth,)
+        if any(0 < extent <= linear_tolerance for extent in extents):
             return failure("depth_precision", "La profondeur est trop faible pour la précision native de ce profil.")
+        if two_sided:
+            start_offset -= opposite_depth
+        depth = span
         normal = surface.Plane().Axis().Direction()
         sign = (-1 if face.Orientation() == TopAbs_REVERSED else 1) * (-1 if reversed else 1)
         translation = tuple(sign*depth*value for value in normal.Coord())
         shift = tuple(sign*start_offset*value for value in normal.Coord())
-        if not all(isfinite(value + displacement)
-                   for index, value in enumerate(coordinates)
-                   for displacement in (shift[index % 3], shift[index % 3] + translation[index % 3])):
+        endpoints = tuple(value + displacement for index, value in enumerate(coordinates)
+                          for displacement in (shift[index % 3], shift[index % 3] + translation[index % 3]))
+        if not all(map(isfinite, endpoints)):
             return failure("numerical_error", "La profondeur dépasse les coordonnées natives représentables.")
-        if start_offset and depth <= 8*ulp(max(abs(value + shift[index % 3]) for index, value in enumerate(coordinates))):
+        if two_sided and any(0 < extent <= 8*ulp(max(map(abs, endpoints))) for extent in extents):
+            return failure("depth_precision", "Une profondeur est trop faible pour la précision aux extrémités de l’extrusion.")
+        if not two_sided and start_offset and depth <= 8*ulp(max(map(abs, endpoints[::2]))):
             return failure("depth_precision", "La profondeur est trop faible à la position du départ décalé.")
         # A nearby origin stabilizes mass integration for translated profiles.
         center = gp_Pnt(*(coordinates[index]/2 + coordinates[index+3]/2 for index in range(3)))
@@ -178,7 +192,9 @@ def extrude_face(face, depth, *, reversed=False, start_offset=0., tolerance=1e-7
         if abs(volume - expected) > max(expected*1e-7, 64*ulp(expected)):
             return failure("volume_mismatch", "Le volume natif ne correspond pas à l'aire du profil multipliée par la profondeur.")
         if trace is not None:
-            if location is not None:
+            if two_sided:
+                trace.prism(builder, face, solid, location=location, two_sided=True)
+            elif location is not None:
                 trace.prism(builder, face, solid, location=location)
             else:
                 trace.prism(builder, face, solid)

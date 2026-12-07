@@ -94,6 +94,8 @@ class ExtrusionParameters:
     # Stable source entity IDs, never native wire indexes. Empty = whole sketch.
     contours: tuple[str, ...] = ()
     start_offset: float = 0.
+    opposite_condition: str | None = None
+    opposite_depth: float | None = None
 
     def __post_init__(self):
         if type(self.start_offset) not in (int, float) or not isfinite(self.start_offset):
@@ -105,6 +107,14 @@ class ExtrusionParameters:
                 raise ValueError("La profondeur doit être positive et finie, en mm.")
         elif self.depth is not None:
             raise ValueError("À travers tout ne stocke pas de profondeur de substitution.")
+        if self.opposite_condition not in (None, "blind", "through_all"):
+            raise ValueError("Condition de fin inconnue pour la direction opposée.")
+        if self.opposite_condition == "blind":
+            if (type(self.opposite_depth) not in (int, float) or not isfinite(self.opposite_depth)
+                    or self.opposite_depth <= 0):
+                raise ValueError("La profondeur opposée doit être positive et finie, en mm.")
+        elif self.opposite_depth is not None:
+            raise ValueError("Une profondeur opposée exige une direction opposée borgne.")
         if type(self.reversed) is not bool or type(self.merge_result) is not bool:
             raise ValueError("Les options de direction et de fusion doivent être booléennes.")
         if type(self.contours) is not tuple or len(set(self.contours)) != len(self.contours):

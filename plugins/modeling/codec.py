@@ -35,14 +35,16 @@ def encode_feature(obj):
                 source=dict(sketch_id=obj.source.sketch_id, supports=[asdict(ref) for ref in obj.source.supports]),
                 parameters=dict(depth=obj.parameters.depth, reversed=obj.parameters.reversed,
                                 end_condition=obj.parameters.end_condition, merge_result=obj.parameters.merge_result,
-                                 contours=list(obj.parameters.contours), start_offset=obj.parameters.start_offset))
+                                contours=list(obj.parameters.contours), start_offset=obj.parameters.start_offset,
+                                opposite_condition=obj.parameters.opposite_condition,
+                                opposite_depth=obj.parameters.opposite_depth))
 
 
 def decode_feature(base, data):
     exact(data, "operation body_id source parameters")
     source, parameters = data["source"], data["parameters"]
     exact(source, "sketch_id supports")
-    exact(parameters, "depth reversed end_condition merge_result contours start_offset")
+    exact(parameters, "depth reversed end_condition merge_result contours start_offset opposite_condition opposite_depth")
     if type(source["supports"]) is not list or type(parameters["contours"]) is not list:
         raise ValueError("Références de source ou contours invalides.")
     supports = []
@@ -82,12 +84,16 @@ EDGE_CODEC = ObjectCodec("cadastrophe.modeling.edges", EdgeFeature, 2, encode_ed
                         clipboard_references=recipe_references, clipboard_remap=remap_recipe)
 
 def migrate_extrusion(version, data):
-    if version != 2:
-        raise ValueError(f"Version du type cadastrophe.modeling.extrusion non prise en charge : {version}.")
     params = data.get("parameters")
-    exact(params, "depth reversed end_condition merge_result contours")
-    return dict(data, parameters=dict(params, start_offset=0.))
+    if version == 2:
+        exact(params, "depth reversed end_condition merge_result contours")
+        params = dict(params, start_offset=0.)
+    elif version == 3:
+        exact(params, "depth reversed end_condition merge_result contours start_offset")
+    else:
+        raise ValueError(f"Version du type cadastrophe.modeling.extrusion non prise en charge : {version}.")
+    return dict(data, parameters=dict(params, opposite_condition=None, opposite_depth=None))
 
 
-FEATURE_CODEC = replace(with_activation(FEATURE_CODEC), version=3, migrate=migrate_extrusion)
+FEATURE_CODEC = replace(with_activation(FEATURE_CODEC), version=4, migrate=migrate_extrusion)
 EDGE_CODEC = with_activation(EDGE_CODEC)

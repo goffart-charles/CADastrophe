@@ -309,7 +309,7 @@ class NamingTrace:
                     ids.append(key)
         return ",".join(sorted(ids)) if ids else "geometry:"+_digest(descriptor(edge, "Edge"))
 
-    def prism(self, builder, face, result, *, location=None):
+    def prism(self, builder, face, result, *, location=None, two_sided=False):
         edges = [(edge, self._source(edge, face)) for edge in subshapes(face, "Edge")]
         region = _digest(sorted(key for _, key in edges))
         from OCC.Core.BRepTools import breptools
@@ -317,8 +317,11 @@ class NamingTrace:
         boundary = _digest(sorted(key for edge, key in edges if any(edge.IsSame(e) for e in outer)))
         prefix = self.feature_id+":prism:"+boundary
         old_prefix = self.feature_id+":"+region
-        named = [(prefix+":start", builder.FirstShape()), (prefix+":end", builder.LastShape())]
-        legacy = [(old_prefix+":start", builder.FirstShape()), (old_prefix+":end", builder.LastShape())]
+        # Enabling the opposite direction removes the original start cap:
+        # it must not rebind to the new opposite termination.
+        start_label = ":opposite_end" if two_sided else ":start"
+        named = [(prefix+start_label, builder.FirstShape()), (prefix+":end", builder.LastShape())]
+        legacy = [(old_prefix+start_label, builder.FirstShape()), (old_prefix+":end", builder.LastShape())]
         from OCC.Core.TopAbs import TopAbs_FACE
         for edge, key in edges:
             generated = tuple(s for s in builder.Generated(edge) if s.ShapeType() == TopAbs_FACE)

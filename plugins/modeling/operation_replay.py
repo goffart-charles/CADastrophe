@@ -65,11 +65,13 @@ def generating_volumes_steps(service, document, feature, previous, trace):
             effects.append(VolumeEffect(feature.operation, shape, trace.topology, (feature.id, str(len(effects))), feature.id))
     elif isinstance(feature, ExtrusionFeature):
         from cadastrophe.core.extrusion import extrude_face
-        from cadastrophe.core.cut import through_all_depth
+        from cadastrophe.core.cut import cut_prism
         for region in faces.regions:
-            depth = p.depth if p.end_condition == "blind" else through_all_depth(previous, region.face, reversed=p.reversed, tolerance=faces.tolerance)
-            result = extrude_face(region.face, depth, reversed=p.reversed, start_offset=p.start_offset,
-                                  tolerance=faces.tolerance, trace=trace)
+            if feature.operation is Operation.CUT:
+                result = cut_prism(previous, region.face, p, tolerance=faces.tolerance, trace=trace)
+            else:
+                result = extrude_face(region.face, p.depth, reversed=p.reversed, start_offset=p.start_offset,
+                                      opposite_depth=p.opposite_depth, tolerance=faces.tolerance, trace=trace)
             if not result.success:
                 raise ValueError(result.message)
             effects.append(VolumeEffect(feature.operation, result.shape, trace.topology, (feature.id, str(len(effects))), feature.id))

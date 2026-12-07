@@ -191,7 +191,7 @@ class ExtrusionFeature(ConstructionFeature):
 
     @property
     def target_dependent_effect(self):
-        return self.parameters.end_condition == "through_all"
+        return "through_all" in (self.parameters.end_condition, self.parameters.opposite_condition)
 
     def __post_init__(self):
         super().__post_init__()
@@ -201,7 +201,7 @@ class ExtrusionFeature(ConstructionFeature):
         if (not isinstance(self.operation, Operation) or not isinstance(self.source, SketchInput)
                 or not isinstance(self.parameters, ExtrusionParameters)):
             raise ValueError("Description de fonction invalide.")
-        if self.operation is not Operation.CUT and self.parameters.end_condition != "blind":
+        if self.operation is not Operation.CUT and self.target_dependent_effect:
             raise ValueError("À travers tout est réservé aux enlèvements de matière.")
         if self.operation is Operation.CUT and self.parameters.start_offset:
             raise ValueError("Le départ décalé est réservé aux ajouts par extrusion.")
