@@ -173,6 +173,74 @@ def test_successive_cuts_remove_coplanar_partitions_and_keep_both_chamfer_edges(
     assert not planar_partition_edges(result)[0]
 
 
+@pytest.mark.parametrize("cut_bottom", [5., 4.])
+def test_cut_rejoins_only_an_intact_circular_boundary(cut_bottom):
+    from dataclasses import replace
+    from math import tau
+    from OCC.Core.BRep import BRep_Tool
+    from OCC.Core.BRepAdaptor import BRepAdaptor_Curve
+    from OCC.Core.BRepAlgoAPI import BRepAlgoAPI_Cut
+    from OCC.Core.GeomAbs import GeomAbs_Circle
+    from OCC.Core.TopoDS import topods
+    from cadastrophe.core.boss import fuse_boss
+    from cadastrophe.core.circular_boundaries import restore_circular_boundaries
+    from cadastrophe.core.feature_model import EvaluationResult, ResultStatus
+    from cadastrophe.core.native_boolean import build_boolean
+    from cadastrophe.core.native_naming import NamingTrace, capture, resolve, static_topology, subshapes
+    from cadastrophe.core.operation_effects import checked_solids
+    from cadastrophe.core.planar_seams import unify_planar_partitions
+    from cadastrophe.core.topology_refs import TopologyReference
+    from test_primitives import volume
+
+    def rim(shape, z):
+        result = []
+        for item in subshapes(shape, "Edge"):
+            edge = topods.Edge(item)
+            curve = BRepAdaptor_Curve(edge)
+            if curve.GetType() == GeomAbs_Circle:
+                circle = curve.Circle()
+                if circle.Radius() == pytest.approx(15.) and circle.Location().Z() == pytest.approx(z):
+                    result.append((edge, curve.LastParameter() - curve.FirstParameter()))
+        return result
+
+    disk = BRepPrimAPI_MakeCylinder(15., 5.).Shape()
+    boss = BRepPrimAPI_MakeBox(gp_Pnt(-4, -2, 5), 14., 4., 25.).Shape()
+    base = fuse_boss(disk, boss).shape
+    tool = BRepPrimAPI_MakeBox(gp_Pnt(3.5, -20, cut_bottom), 6.6, 20., 21.).Shape()
+    builder = build_boolean(BRepAlgoAPI_Cut, base, tool)
+    raw, = checked_solids(builder.Shape())
+    raw_rim = rim(raw, 5.)
+    assert len(raw_rim) > 1
+    topology = static_topology(base)
+    trace = NamingTrace("cut", EvaluationResult(ResultStatus.READY, base, topology=topology))
+    lower_before, = rim(base, 0.)
+    lower_ref = capture(base, lower_before[0], "Edge", topology)
+    result = cut_solid(base, tool, trace=trace)
+    assert result.success, result.message
+    assert BRepCheck_Analyzer(result.shape, True).IsValid()
+    assert volume(result.shape) == pytest.approx(volume(raw))
+    lower, = rim(result.shape, 0.)
+    assert BRep_Tool.IsClosed(lower[0]) and lower[1] == pytest.approx(tau)
+    assert resolve(result.shape, lower_ref, trace.topology).IsSame(lower[0])
+    top_rim = rim(result.shape, 5.)
+    if cut_bottom == 5.:
+        assert sum(span for _, span in raw_rim) == pytest.approx(tau)
+        upper, = top_rim
+        assert BRep_Tool.IsClosed(upper[0]) and upper[1] == pytest.approx(tau)
+        upper_ref = capture(result.shape, upper[0], "Edge", trace.topology)
+        assert upper_ref.labels and resolve(result.shape, upper_ref, trace.topology).IsSame(upper[0])
+
+        planar, refinement = unify_planar_partitions(raw)
+        fragment = rim(planar, 5.)[0][0]
+        named = replace(static_topology(planar), boundary_aliases=(("Edge", ("prior-fragment",), fragment),))
+        retained, history = restore_circular_boundaries(base, builder, planar, refinement=refinement, topology=named)
+        assert history is None and retained.IsSame(planar)
+        assert resolve(retained, TopologyReference("Edge", ("prior-fragment",)), named).IsSame(fragment)
+    else:
+        assert sum(span for _, span in raw_rim) < tau
+        assert sorted(span for _, span in top_rim) == pytest.approx(sorted(span for _, span in raw_rim))
+
+
 @pytest.mark.parametrize("frame", FRAMES)
 def test_cut_through_all_on_arbitrary_oriented_and_translated_planes(frame):
     base = extrude_face(profile(frame), 20)

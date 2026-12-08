@@ -137,14 +137,21 @@ def cut_solid(base, tool, *, tolerance=1e-7, base_faces=None, trace=None, allow_
                 for final in final_faces:
                     if final.IsSame(descendant) and not any(final.IsSame(old) for old in preserved):
                         preserved.append(final)
+        from .circular_boundaries import certified_circular_cleanup
         from .planar_seams import certified_planar_cleanup
-        refined, preserved, refinement = certified_planar_cleanup(
-            solid, preserved, solid_count=len(solids), volume=cleanup_volume, expected=actual,
-            accuracy=max(actual*1e-8, 64*ulp(actual), tolerance**3))
+        accuracy = max(actual*1e-8, 64*ulp(actual), tolerance**3)
+        planar, preserved, refinement = certified_planar_cleanup(
+            solid, preserved, solid_count=len(solids), volume=cleanup_volume, expected=actual, accuracy=accuracy)
         if trace is not None:
             trace.operation(builder, (base, tool), solid)
             if refinement is not None:
-                trace.operation(refinement, (solid,), refined, preserve_boundaries=True)
+                trace.operation(refinement, (solid,), planar, preserve_boundaries=True)
+        refined, preserved, circular_history = certified_circular_cleanup(
+            base, builder, planar, preserved, solid_count=len(solids),
+            volume=cleanup_volume, expected=actual, accuracy=accuracy, refinement=refinement,
+            topology=trace.topology if trace is not None else None)
+        if trace is not None and circular_history is not None:
+            trace.operation(circular_history, (planar,), refined, preserve_boundaries=True)
         return CutResult(True, refined, volume=actual, removed_volume=removed, base_faces=preserved)
     except (RuntimeError, ValueError, TypeError, ArithmeticError) as exc:
         return failure("native_error", tr('Enlèvement impossible : {0}', exc))
