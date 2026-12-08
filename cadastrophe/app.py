@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import asdict, replace
+import os
 import sys
 from functools import partial
 from pathlib import Path
@@ -52,7 +53,7 @@ RENDER_COMMANDS = {"Ombré avec arêtes": "view.render.edges", "Ombré": "view.r
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, *, plugin_directory=None, preferences_path=None, recovery_directory=None):
+    def __init__(self, *, plugin_directory=None, preferences_path=None, recovery_directory=None, installed_release=None):
         super().__init__()
         self.preference_store = PreferenceStore(preferences_path)
         self.preferences, self._saved_layout = self.preference_store.load()
@@ -166,6 +167,14 @@ class MainWindow(QMainWindow):
         self.manager_pane.configurations.install(self.command_registry, self.services)
         configuration_menu = self.menuBar().addMenu("Configurations")
         configuration_menu.addActions(list(self.manager_pane.configurations.actions.values()))
+        self.updates = None
+        if installed_release is not None:
+            from .ui.updates import Updates
+            self.updates = Updates(self, installed_release)
+            help_menu = self.menuBar().addMenu("Aide")
+            action = self.command_registry.register("help.check_updates", "Rechercher des mises à jour…", "Aide",
+                                                    lambda: self.updates.check(manual=True))
+            help_menu.addAction(action)
         self.computations.changed.connect(self.update_action_states)
         self.computations.changed.connect(self.services.state_changed.emit)
         QApplication.clipboard().dataChanged.connect(self.update_action_states)
@@ -1211,6 +1220,8 @@ class MainWindow(QMainWindow):
             except (ValueError, OSError) as exc:
                 log.warning("Disposition non enregistrée : %s", exc)
         self._closing = True
+        if self.updates is not None:
+            self.updates.shutdown()
         for document in self.documents.documents:
             self.documents.remove(document.id)
         if self.recovery is not None:
@@ -1221,13 +1232,23 @@ class MainWindow(QMainWindow):
 
 
 def run():
+    from .core.updates import HANDOFF_ENV, INSTALL_EXIT_CODE, InstalledRelease
+
     with DiagnosticSession(default_log_path()) as diagnostics:
         app = QApplication(sys.argv)
         apply_theme(app)
         app.setApplicationName("CADastrophe")
+        installed = InstalledRelease.discover(Path(__file__).resolve().parent.parent, os.environ.get(HANDOFF_ENV))
         window = MainWindow(preferences_path=default_preferences_path(),
-                            recovery_directory=default_recovery_directory())
+                            recovery_directory=default_recovery_directory(), installed_release=installed)
         diagnostics.notify = window.services.report_problem
         window.show()
         QTimer.singleShot(0, partial(window.manage_recovery, only_if_available=True))
-        return app.exec()
+        if window.updates is not None:
+            window.updates.startup.start()
+        code = app.exec()
+        if window.updates is not None:
+            window.updates.shutdown()
+            if window.updates.handoff_requested:
+                return INSTALL_EXIT_CODE
+        return code

@@ -103,6 +103,22 @@ fichiers de développement livrés, sans supprimer les extensions ajoutées sous
 d'autres noms. La construction ne lance pas la suite de tests ; les contrôles
 du paquet sont dans `tests/verify_release_package.py` et ne sont pas distribués.
 
+## Mise à jour depuis l’application installée
+
+Le lanceur fournit une zone temporaire propre à chaque exécution. L’application
+lit sa version dans `release.json` et vérifie la dernière version stable du dépôt
+officiel sans identifiant GitHub. La commande **Aide → Rechercher des mises à jour**
+permet de lancer cette vérification à la demande. Un installeur n’est proposé que
+si sa taille et son empreinte SHA‑256 sont disponibles.
+
+La vérification n’installe rien. Après un téléchargement accepté et contrôlé,
+l’utilisateur choisit quand fermer l’application ; les confirmations
+d’enregistrement habituelles restent actives. L’assistant Inno Setup attend la
+fin du lanceur, utilise le dossier de l’installation en cours et ne ferme pas
+les autres instances de force. Le fichier partiel est supprimé si le
+téléchargement échoue ou est annulé. L’installeur temporaire est supprimé après
+la fermeture de l’assistant, même en cas d’annulation.
+
 ## Qualification d'une livraison
 
 Avant livraison, exécuter la suite native depuis les sources (`main.py
