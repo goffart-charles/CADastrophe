@@ -1,4 +1,5 @@
 """Closed recipe graph clipboard; exact native sources, never final shape caches."""
+from cadastrophe.i18n import tr
 from base64 import b64encode, b64decode
 from dataclasses import replace
 from hashlib import sha256
@@ -31,7 +32,7 @@ def encode_graph(document, roots, registry):
     for key in ids:
         obj = document.objects[key]
         if isinstance(obj, BodyObject) and body_result(document, key).status is not ResultStatus.READY:
-            raise ClipboardError("Recalculez les corps en erreur avant de copier leur construction.")
+            raise ClipboardError(tr("Recalculez les corps en erreur avant de copier leur construction."))
     owners, entries, total = set(), [], 0
 
     def native(shape, kind):
@@ -39,7 +40,7 @@ def encode_graph(document, roots, registry):
         payload = encode_shape(shape, kind)
         total += len(payload)
         if len(payload) > MAX_SHAPE or total > MAX_PAYLOAD*3//4:
-            raise ClipboardError("Les sources natives dépassent la taille autorisée du presse-papiers.")
+            raise ClipboardError(tr("Les sources natives dépassent la taille autorisée du presse-papiers."))
         return payload
 
     for obj in document.objects.values():
@@ -77,7 +78,7 @@ def encode_graph(document, roots, registry):
         data.update(schema_version=3, parameters=parameters)
     payload = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
     if len(payload) > MAX_PAYLOAD:
-        raise ClipboardError("La construction dépasse la taille autorisée du presse-papiers.")
+        raise ClipboardError(tr("La construction dépasse la taille autorisée du presse-papiers."))
     return payload
 
 
@@ -93,7 +94,7 @@ class DecodedGraph(tuple):
             if isinstance(obj, BodyObject):
                 state = body_result(self.document, obj.id)
                 if state.status is not ResultStatus.READY:
-                    raise ClipboardError(f"La copie ne se reconstruit pas : {obj.name} : {state.message}")
+                    raise ClipboardError(tr('La copie ne se reconstruit pas : {0} : {1}', obj.name, state.message))
                 results[obj.id] = state
                 prefixes[obj.id] = dict(prefix_results(self.document, obj.id))
         return results, prefixes
@@ -103,23 +104,23 @@ def decode_graph(data, registry):
     driven = data.get('schema_version') == 3
     _fields(data, "format schema_version source_document length_unit required_plugins roots objects" + (" parameters" if driven else ""), "Construction copiée")
     if data["format"] != FORMAT or type(data["schema_version"]) is not int or data["schema_version"] not in (2, 3) or data["length_unit"] != "mm":
-        raise ClipboardError("Format, version ou unité de construction invalide.")
+        raise ClipboardError(tr("Format, version ou unité de construction invalide."))
     _uuid(data["source_document"])
     registry.check_requirements(data["required_plugins"])
     entries, roots = data["objects"], data["roots"]
     if (type(entries) is not list or not 0 < len(entries) <= MAX_OBJECTS or type(roots) is not list
             or not roots or any(type(key) is not str for key in roots) or len(set(roots)) != len(roots)):
-        raise ClipboardError("Liste d’objets ou de corps racines invalide.")
+        raise ClipboardError(tr("Liste d’objets ou de corps racines invalide."))
     objects, records, ids, owners, total = [], [], set(), set(), 0
 
     def native(encoded, descriptor, kind):
         nonlocal total
         if type(encoded) is not str or len(encoded) > 4*((MAX_SHAPE+2)//3):
-            raise ClipboardError("Source B-Rep invalide ou trop volumineuse.")
+            raise ClipboardError(tr("Source B-Rep invalide ou trop volumineuse."))
         payload = b64decode(encoded, validate=True)
         total += len(payload)
         if len(payload) > MAX_SHAPE or total > MAX_PAYLOAD*3//4 or sha256(payload).hexdigest() != descriptor["sha256"]:
-            raise ClipboardError("Source B-Rep corrompue ou trop volumineuse.")
+            raise ClipboardError(tr("Source B-Rep corrompue ou trop volumineuse."))
         return decode_shape(payload, kind)
 
     for entry in entries:
@@ -127,11 +128,11 @@ def decode_graph(data, registry):
         record = entry["object"]
         kind, plane, color = _record(record, allow_extensions=True, appearance=True, logical=True, resources=True, equations=driven)
         if record["id"] in ids or type(entry["resources"]) is not dict or set(entry["resources"]) != set(record.get("resources", {})):
-            raise ClipboardError("UUID dupliqué ou ressources natives incohérentes.")
+            raise ClipboardError(tr("UUID dupliqué ou ressources natives incohérentes."))
         ids.add(record["id"])
         if record["brep"] is None:
             if entry["payload"] is not None:
-                raise ClipboardError("Une recette logique ne contient pas de B-Rep finale.")
+                raise ClipboardError(tr("Une recette logique ne contient pas de B-Rep finale."))
             shape = None
         else:
             shape = native(entry["payload"], record["brep"], kind)
@@ -146,19 +147,19 @@ def decode_graph(data, registry):
         if 'expressions' in record:
             from .expressions import read_expression
             if type(record['expressions']) is not list:
-                raise ClipboardError("Liste d’équations invalide.")
+                raise ClipboardError(tr("Liste d’équations invalide."))
             obj = replace(obj, expressions=tuple(read_expression(e) for e in record['expressions']))
         if isinstance(obj, BodyObject) and shape is not None:
-            raise ClipboardError("Un corps paramétrique conserve sa recette, jamais son résultat final.")
+            raise ClipboardError(tr("Un corps paramétrique conserve sa recette, jamais son résultat final."))
         objects.append(obj)
         records.append(record)
     by_id = {obj.id: obj for obj in objects}
     if (set(roots)-ids or any(by_id[key].kind is not ObjectType.BODY for key in roots)
             or owners != set(data["required_plugins"])):
-        raise ClipboardError("Corps racines ou extensions requis incohérents.")
+        raise ClipboardError(tr("Corps racines ou extensions requis incohérents."))
     for obj in objects:
         if set(references(registry, obj))-ids:
-            raise ClipboardError("La copie contient une référence sortante non résolue.")
+            raise ClipboardError(tr("La copie contient une référence sortante non résolue."))
     registry.validate_objects(objects)
     id_map = {key: str(uuid4()) for key in ids}
     if driven:
@@ -227,9 +228,9 @@ def cut_graph_ids(document, roots, registry):
                 registry.check_clipboard_object(obj)
                 used = set(references(registry, obj)) & candidate
             except ValueError as exc:
-                raise ClipboardError(f"Coupe refusée : les dépendances de {obj.name} ne peuvent pas être vérifiées : {exc}") from exc
+                raise ClipboardError(tr('Coupe refusée : les dépendances de {0} ne peuvent pas être vérifiées : {1}', obj.name, exc)) from exc
             if used & mandatory:
-                raise ClipboardError(f"Coupe refusée : {obj.name} dépend de la construction sélectionnée.")
+                raise ClipboardError(tr('Coupe refusée : {0} dépend de la construction sélectionnée.', obj.name))
             keep.update(used)
         if not keep:
             break

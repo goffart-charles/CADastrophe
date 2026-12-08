@@ -1,4 +1,5 @@
 """Closed equation/configuration transport and atomic destination staging."""
+from cadastrophe.i18n import tr
 from dataclasses import replace
 from uuid import uuid4
 
@@ -16,7 +17,7 @@ from .persistence import _fields
 def target_id(target, mapping):
     owner, separator, key = target.partition(":")
     if owner not in mapping:
-        raise ClipboardError("Référence d’équation absente de la construction copiée : " + target)
+        raise ClipboardError(tr("Référence d’équation absente de la construction copiée : ") + target)
     return mapping[owner] + (separator + key if separator else "")
 
 
@@ -57,12 +58,12 @@ def transport(document, roots, registry):
             variable_ids.add(key)
             formulas = (by_id[key].expression,)
         else:
-            raise ClipboardError("La construction contient une dépendance d’équation absente.")
+            raise ClipboardError(tr("La construction contient une dépendance d’équation absente."))
         formulas = (*formulas, *(s.value for s in settings if s.target.split(":", 1)[0] == key
                                 and isinstance(s.value, Expression)))
         pending.extend(target for exp in formulas for _, target in exp.bindings)
         if len(ids) > MAX_OBJECTS or len(variable_ids) > MAX_VARIABLES:
-            raise ClipboardError("La construction dépasse les limites du presse-papiers.")
+            raise ClipboardError(tr("La construction dépasse les limites du presse-papiers."))
     belongs = lambda s: s.target.split(":", 1)[0] in ids | variable_ids
     state = replace(state, common_values=tuple(s for s in state.common_values if belongs(s)), configurations=tuple(
         replace(c, overrides=tuple(s for s in c.overrides if belongs(s))) for c in state.configurations))
@@ -82,16 +83,16 @@ def transport(document, roots, registry):
 def read_metadata(data, source_id, objects):
     _fields(data, "variables variable_source configuration_state configuration_scope", "Paramètres copiés")
     if data["configuration_scope"] != "all":
-        raise ClipboardError("La copie doit conserver toutes les configurations de la construction.")
+        raise ClipboardError(tr("La copie doit conserver toutes les configurations de la construction."))
     records = data["variables"]
     if type(records) is not list or len(records) > MAX_VARIABLES:
-        raise ClipboardError("Liste de variables copiées invalide.")
+        raise ClipboardError(tr("Liste de variables copiées invalide."))
     variables = []
     for v in records:
         _fields(v, "id name unit expression", "Variable copiée")
         variables.append(Variable(v["name"], read_expression(v["expression"]), v["id"], v["unit"]))
     if {v.id for v in variables} & objects.keys():
-        raise ClipboardError("Identité commune à une variable et un objet.")
+        raise ClipboardError(tr("Identité commune à une variable et un objet."))
     state = read_state(data["configuration_state"], source_id)
     validate_targets(state, objects, variables)
     prepare(objects, variables)
@@ -99,11 +100,11 @@ def read_metadata(data, source_id, objects):
     if source is not None:
         _fields(source, "path library_id digest bindings", "Bibliothèque copiée")
         if type(source["bindings"]) is not list or any(type(p) is not list for p in source["bindings"]):
-            raise ClipboardError("Correspondances de bibliothèque invalides.")
+            raise ClipboardError(tr("Correspondances de bibliothèque invalides."))
         source = VariableSource(**dict(source, bindings=tuple(tuple(p) for p in source["bindings"])))
         from pathlib import Path
         if not Path(source.path).is_absolute() or not {local for _, local in source.bindings} <= {v.id for v in variables}:
-            raise ClipboardError("Lien de bibliothèque incomplet ou chemin relatif dans la copie.")
+            raise ClipboardError(tr("Lien de bibliothèque incomplet ou chemin relatif dans la copie."))
     return tuple(variables), source, state
 
 
@@ -148,7 +149,7 @@ def paste(document, batch, renamed, registry):
     incoming = batch.document
     source, previous = incoming.variable_source, document.variable_source
     if source and previous and (source.library_id != previous.library_id or source.digest != previous.digest):
-        raise ClipboardError("Bibliothèques de variables incompatibles ; rechargez ou choisissez une même bibliothèque avant de coller.")
+        raise ClipboardError(tr("Bibliothèques de variables incompatibles ; rechargez ou choisissez une même bibliothèque avant de coller."))
     shared = dict(previous.bindings) if source and previous else {}
     mapping = {o.id: o.id for o in batch}
     mapping.update((v.id, v.id) for v in incoming.variables)
@@ -179,7 +180,7 @@ def paste(document, batch, renamed, registry):
         added.append(replace(value, name=name))
     variables = (*document.variables, *added)
     if len(variables) > MAX_VARIABLES:
-        raise ClipboardError("Le document dépasserait la limite de variables.")
+        raise ClipboardError(tr("Le document dépasserait la limite de variables."))
     objects = {**document.objects, **{o.id: replace(o, expressions=tuple(expression(e, mapping) for e in o.expressions)) for o in renamed}}
     state = document.configuration_state
     common = {s.target: s for s in state.common_values}
@@ -193,7 +194,7 @@ def paste(document, batch, renamed, registry):
             target = replace(config, id=str(uuid4()), overrides=())
             configurations.append(target)
         if target.id in matched:
-            raise ClipboardError("Deux configurations sources correspondent à la même configuration cible ; renommez le conflit avant de coller.")
+            raise ClipboardError(tr("Deux configurations sources correspondent à la même configuration cible ; renommez le conflit avant de coller."))
         matched.add(target.id)
         correspondences.append(config.name + " → " + target.name)
         overrides = {s.target: s for s in target.overrides}
@@ -242,7 +243,7 @@ def paste(document, batch, renamed, registry):
         for key, previous_object in document.objects.items():
             computed = candidate.objects[key]
             if replace(computed, shape=previous_object.shape, revision=previous_object.revision) != previous_object:
-                raise ClipboardError("Le collage modifierait une construction existante ; résolvez le conflit de paramètres.")
+                raise ClipboardError(tr("Le collage modifierait une construction existante ; résolvez le conflit de paramètres."))
         published = {**candidate.objects, **document.objects}
         changed = published.keys() - document.objects.keys()
         results = {key: value for key, value in results.items() if key in changed}

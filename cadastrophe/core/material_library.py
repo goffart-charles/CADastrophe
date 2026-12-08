@@ -1,4 +1,5 @@
 """User material catalog, independent of material snapshots saved in projects."""
+from cadastrophe.i18n import tr
 import json
 import os
 from pathlib import Path
@@ -30,13 +31,13 @@ class MaterialLibrary:
 
     def _validate(self, materials):
         if len(materials) > 1000:
-            raise ValueError('La bibliothèque accepte au maximum 1 000 matériaux personnels.')
+            raise ValueError(tr('La bibliothèque accepte au maximum 1 000 matériaux personnels.'))
         names = {material.name.casefold() for material in BUILTIN_MATERIALS}
         for material in materials:
             if not isinstance(material, Material):
-                raise ValueError('Description du matériau invalide.')
+                raise ValueError(tr('Description du matériau invalide.'))
             if material.name.casefold() in names:
-                raise ValueError('Un matériau porte déjà ce nom ; choisissez un autre nom.')
+                raise ValueError(tr('Un matériau porte déjà ce nom ; choisissez un autre nom.'))
             names.add(material.name.casefold())
 
     def _load(self):
@@ -44,12 +45,12 @@ class MaterialLibrary:
             if not self.path.exists():
                 return
             if self.path.stat().st_size > 1024 * 1024:
-                raise ValueError('Bibliothèque de matériaux trop volumineuse.')
+                raise ValueError(tr('Bibliothèque de matériaux trop volumineuse.'))
             data = json.loads(self.path.read_text(encoding='utf-8'))
             if (type(data) is not dict or set(data) != {'schema_version', 'materials'}
                     or type(data['schema_version']) is not int or data['schema_version'] != 1
                     or type(data['materials']) is not list):
-                raise ValueError('Bibliothèque de matériaux invalide ou version non prise en charge.')
+                raise ValueError(tr('Bibliothèque de matériaux invalide ou version non prise en charge.'))
             materials = tuple(decode_material(record) for record in data['materials'])
             self._validate(materials)
             self.custom_materials = materials
@@ -59,7 +60,7 @@ class MaterialLibrary:
     def add(self, material):
         """Persist first; leave both the catalog and project unchanged on failure."""
         if self.error:
-            raise ValueError('La bibliothèque invalide a été conservée : ' + self.error)
+            raise ValueError(tr('La bibliothèque invalide a été conservée : ') + self.error)
         materials = self.custom_materials + (material,)
         self._validate(materials)
         if self.path is not None:

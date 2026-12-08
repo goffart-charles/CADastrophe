@@ -1,4 +1,5 @@
 """Primitive parameters implement the public interactive-session contract."""
+from cadastrophe.plugin_api import tr
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QFormLayout, QLineEdit, QLabel
 from cadastrophe.plugin_api import DisplayUnits, LengthSpinBox
 
@@ -24,7 +25,7 @@ class PrimitiveSession:
         self.name_edit.textChanged.connect(changed)
         self.name_edit.selectAll()
         self.editor.setFocusProxy(self.name_edit)
-        form.addRow("Nom", self.name_edit)
+        form.addRow(tr("Nom"), self.name_edit)
         self.dimensions = {}
         for key, label, default in PRIMITIVES[self.kind][1]:
             field = self._field(key, MIN_SIZE, MAX_SIZE, default, changed)
@@ -54,7 +55,7 @@ class PrimitiveSession:
     def preview(self):
         for field in (*self.dimensions.values(), *self.origin):
             if not field.hasAcceptableInput():
-                raise ValueError(f"Saisissez des dimensions et coordonnées valides en {self.units.unit}.")
+                raise ValueError(tr('Saisissez des dimensions et coordonnées valides en {0}.', self.units.unit))
             field.interpretText()
         return build_object(self.kind, self.name_edit.text(), tuple(field.internal_value for field in self.origin),
                             {key: field.internal_value for key, field in self.dimensions.items()})

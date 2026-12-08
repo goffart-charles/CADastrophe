@@ -1,4 +1,5 @@
 """Detached sketch edits. Native curves stay exact, copies have independent IDs."""
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 from math import atan2, cos, hypot, isfinite, pi, sin
 
@@ -9,7 +10,7 @@ def sources(sketch, selected):
     selected = tuple(selected)
     local = {e.id: e for e in sketch.entities}
     if not selected or len(set(selected)) != len(selected) or any(k not in local for k in selected):
-        raise ValueError("Sélectionnez des entités locales de l’esquisse.")
+        raise ValueError(tr("Sélectionnez des entités locales de l’esquisse."))
     return tuple(local[k] for k in selected)
 
 
@@ -37,12 +38,12 @@ def copies(sketch, selected, mode, *, count=3, du=20., dv=0., center=Vec2(0, 0),
     entities = sources(sketch, selected)
     for value in (du, dv, angle):
         if not isfinite(value):
-            raise ValueError("Paramètre de répétition invalide.")
+            raise ValueError(tr("Paramètre de répétition invalide."))
     if mode == "mirror":
         dx, dy = axis_end.u-axis_start.u, axis_end.v-axis_start.v
         length = hypot(dx, dy)
         if length < 1e-9:
-            raise ValueError("L’axe de symétrie exige deux points distincts.")
+            raise ValueError(tr("L’axe de symétrie exige deux points distincts."))
         dx, dy = dx/length, dy/length
         def reflect(p):
             x, y = p.u-axis_start.u, p.v-axis_start.v
@@ -52,13 +53,13 @@ def copies(sketch, selected, mode, *, count=3, du=20., dv=0., center=Vec2(0, 0),
         result = regroup_text(result)
     else:
         if type(count) is not int or not 2 <= count <= 200 or len(entities)*count > 512:
-            raise ValueError("Choisissez de 2 à 200 occurrences, dans la limite de 512 entités.")
+            raise ValueError(tr("Choisissez de 2 à 200 occurrences, dans la limite de 512 entités."))
         if mode == "linear_pattern" and hypot(du, dv) < 1e-9:
-            raise ValueError("Le pas de répétition doit être non nul.")
+            raise ValueError(tr("Le pas de répétition doit être non nul."))
         if mode == "circular_pattern" and not 1e-9 < abs(angle) <= 2*pi+1e-9:
-            raise ValueError("L’angle total doit être non nul et inférieur ou égal à 360°.")
+            raise ValueError(tr("L’angle total doit être non nul et inférieur ou égal à 360°."))
         if mode not in ("linear_pattern", "circular_pattern"):
-            raise ValueError("Transformation inconnue.")
+            raise ValueError(tr("Transformation inconnue."))
         result = []
         full = abs(abs(angle)-2*pi) < 1e-9
         for i in range(1, count):
@@ -71,7 +72,7 @@ def copies(sketch, selected, mode, *, count=3, du=20., dv=0., center=Vec2(0, 0),
             result.extend(regroup_text(tuple(transformed(e, transform, theta if mode == "circular_pattern" else 0.) for e in entities)))
         result = tuple(result)
     if len(sketch.entities)+len(result) > 512:
-        raise ValueError("L’opération dépasserait la limite de 512 entités.")
+        raise ValueError(tr("L’opération dépasserait la limite de 512 entités."))
     return replace(sketch, entities=(*sketch.entities, *result))
 
 
@@ -128,10 +129,10 @@ def trimmed(sketch, selected, position, *, remove_relations=False):
     sketch.require_editable((selected,))
     entity, = sources(sketch, (selected,))
     if type(entity) is Point:
-        raise ValueError("Choisissez une courbe à rogner.")
+        raise ValueError(tr("Choisissez une courbe à rogner."))
     attached = tuple(c for c in sketch.constraints if any(r.entity_id == selected for r in c.refs))
     if attached and not remove_relations:
-        raise ValueError(f"{len(attached)} cote(s) ou relation(s) concernée(s). Autorisez leur suppression pour rogner.")
+        raise ValueError(tr('{0} cote(s) ou relation(s) concernée(s). Autorisez leur suppression pour rogner.', len(attached)))
     edge = entity_shape(sketch, entity)
     adaptor = BRepAdaptor_Curve(edge)
     first, last = adaptor.FirstParameter(), adaptor.LastParameter()
@@ -139,7 +140,7 @@ def trimmed(sketch, selected, position, *, remove_relations=False):
     def parameter(p):
         projection = GeomAPI_ProjectPointOnCurve(p, native, first, last)
         if not projection.NbPoints():
-            raise ValueError("Le point choisi ne peut pas être projeté sur cette courbe.")
+            raise ValueError(tr("Le point choisi ne peut pas être projeté sur cette courbe."))
         return projection.LowerDistanceParameter()
     cuts = []
     for other in sketch.all_entities:
@@ -148,10 +149,10 @@ def trimmed(sketch, selected, position, *, remove_relations=False):
         section = BRepAlgoAPI_Section(edge, entity_shape(sketch, other), False)
         section.Build()
         if not section.IsDone():
-            raise ValueError("Intersection des courbes impossible.")
+            raise ValueError(tr("Intersection des courbes impossible."))
         overlap = TopExp_Explorer(section.Shape(), TopAbs_EDGE)
         if overlap.More():
-            raise ValueError("Des courbes superposées rendent le rognage ambigu.")
+            raise ValueError(tr("Des courbes superposées rendent le rognage ambigu."))
         vertices = TopExp_Explorer(section.Shape(), TopAbs_VERTEX)
         while vertices.More():
             t = parameter(BRep_Tool.Pnt(topods.Vertex(vertices.Current())))
@@ -162,7 +163,7 @@ def trimmed(sketch, selected, position, *, remove_relations=False):
     closed = adaptor.IsClosed()
     cuts = sorted(x for x in cuts if closed or first+1e-7 < x < last-1e-7)
     if any(abs(t-x) < 1e-7 for x in cuts):
-        raise ValueError("Cliquez à l’intérieur du tronçon, à distance de l’intersection.")
+        raise ValueError(tr("Cliquez à l’intérieur du tronçon, à distance de l’intersection."))
     intervals = []
     if closed and len(cuts) >= 2:
         bounds = [*cuts, cuts[0]+last-first]
@@ -195,18 +196,18 @@ def offset(sketch, selected, distance):
     from OCC.Core.gp import gp_Ax3, gp_Dir, gp_Pnt, gp_Pln
     from .presentation import entity_shape
     if not isfinite(distance) or abs(distance) < 1e-7:
-        raise ValueError("La distance signée doit être non nulle.")
+        raise ValueError(tr("La distance signée doit être non nulle."))
     entities = sources(sketch, selected)
     if any(type(e) is Point for e in entities):
-        raise ValueError("Les points ne définissent pas de contour à décaler.")
+        raise ValueError(tr("Les points ne définissent pas de contour à décaler."))
     if any(type(e) in (Ellipse, Spline) for e in entities):
-        raise ValueError("Le décalage accepte les segments, cercles et arcs. Les ellipses et splines ne sont pas encore prises en charge.")
+        raise ValueError(tr("Le décalage accepte les segments, cercles et arcs. Les ellipses et splines ne sont pas encore prises en charge."))
     edges, wires = TopTools_HSequenceOfShape(), TopTools_HSequenceOfShape()
     for entity in entities:
         edges.Append(entity_shape(sketch, entity))
     wires = ShapeAnalysis_FreeBounds.ConnectEdgesToWires(edges, 1e-7, False, wires)
     if wires.Length() != 1:
-        raise ValueError("Sélectionnez un seul contour continu, ouvert ou fermé.")
+        raise ValueError(tr("Sélectionnez un seul contour continu, ouvert ou fermé."))
     wire = topods.Wire(wires.Value(1))
     frame = sketch.support.frame
     plane = gp_Pln(gp_Ax3(gp_Pnt(*frame.origin.tuple()), gp_Dir(*frame.normal.tuple()), gp_Dir(*frame.u.tuple())))
@@ -219,11 +220,11 @@ def offset(sketch, selected, distance):
         maker.AddWire(wire)
     maker.Perform(distance if BRep_Tool.IsClosed(wire) else abs(distance))
     if not maker.IsDone() or maker.Shape().IsNull() or not BRepCheck_Analyzer(maker.Shape()).IsValid():
-        raise ValueError("Ce décalage ne produit pas de contour valide. Essayez une autre distance.")
+        raise ValueError(tr("Ce décalage ne produit pas de contour valide. Essayez une autre distance."))
     result, explorer = [], TopExp_Explorer(maker.Shape(), TopAbs_EDGE)
     while explorer.More():
         result.append(edge_geometry(sketch, topods.Edge(explorer.Current()), construction=all(e.construction for e in entities)))
         explorer.Next()
     if not result or len(sketch.entities)+len(result) > 512:
-        raise ValueError("Le décalage est vide ou trop complexe.")
+        raise ValueError(tr("Le décalage est vide ou trop complexe."))
     return replace(sketch, entities=(*sketch.entities, *result))

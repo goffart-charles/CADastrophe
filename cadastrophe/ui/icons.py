@@ -3,6 +3,7 @@ from functools import lru_cache
 from pathlib import Path
 from PySide6.QtGui import QIcon
 from .features import FEATURE_TOOLS
+from ..i18n import tr
 
 ASSETS = Path(__file__).with_name("icons")
 
@@ -47,4 +48,5 @@ def command_icon(command_id: str) -> QIcon:
 
 
 def command_caption(command_id: str, label: str) -> str:
-    return CAPTIONS.get(command_id, label.split(" · à venir")[0])
+    caption = CAPTIONS.get(command_id)
+    return tr(caption) if caption is not None else label.removesuffix(tr(" · à venir"))

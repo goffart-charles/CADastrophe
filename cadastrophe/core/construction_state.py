@@ -1,4 +1,5 @@
 """Immutable construction contracts; no geometry, UI or parallel model state."""
+from cadastrophe.i18n import tr
 from dataclasses import dataclass
 from uuid import UUID, uuid5
 
@@ -14,7 +15,7 @@ class ConfigurationIdentity:
     def __post_init__(self):
         uuid(self.id)
         if type(self.name) is not str or not self.name.strip():
-            raise ValueError("Nom de configuration invalide.")
+            raise ValueError(tr("Nom de configuration invalide."))
 
 
 def default_configuration(document_id):
@@ -35,13 +36,13 @@ class FeatureDependencies:
 
     def __post_init__(self):
         if self.predecessor is not None and not isinstance(self.predecessor, BodyStateRef):
-            raise ValueError("Prédécesseur de construction invalide.")
+            raise ValueError(tr("Prédécesseur de construction invalide."))
         if type(self.references) is not tuple or any(not isinstance(r, ReferenceSlot) for r in self.references):
-            raise ValueError("Emplacements de références invalides.")
+            raise ValueError(tr("Emplacements de références invalides."))
         if type(self.evaluation_states) is not tuple or any(not isinstance(r, BodyStateRef) for r in self.evaluation_states):
-            raise ValueError("États requis de construction invalides.")
+            raise ValueError(tr("États requis de construction invalides."))
         if type(self.object_ids) is not frozenset:
-            raise ValueError("Les dépendances documentaires doivent être immuables.")
+            raise ValueError(tr("Les dépendances documentaires doivent être immuables."))
         for key in self.object_ids:
             uuid(key)
 
@@ -59,10 +60,10 @@ def feature_dependencies(objects, feature):
     """
     from .reference_graph import feature_inputs
     if not isinstance(feature, ConstructionFeature):
-        raise ValueError("Une fonction de construction est requise.")
+        raise ValueError(tr("Une fonction de construction est requise."))
     body = objects.get(feature.body_id)
     if not isinstance(body, BodyObject) or feature.id not in body.features:
-        raise ValueError("Fonction absente de l'historique de son corps.")
+        raise ValueError(tr("Fonction absente de l'historique de son corps."))
     index = body.features.index(feature.id)
     predecessor = (BodyStateRef(body.id, body.features[index-1]) if index else
                    BodyStateRef(body.id) if body.source_kind is not None else None)
@@ -96,5 +97,5 @@ def construction_diagnostics(document, body_id):
     from .body_history import result_at
     body = document.objects.get(body_id)
     if not isinstance(body, BodyObject):
-        raise ValueError("Un corps de construction est requis.")
+        raise ValueError(tr("Un corps de construction est requis."))
     return tuple(d for key in body.features for d in result_at(document, BodyStateRef(body_id, key)).diagnostics)

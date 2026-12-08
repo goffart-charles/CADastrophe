@@ -3,6 +3,7 @@
 All decoding/reference remapping finishes before a document command is pushed.
 The clipboard holds bytes, not source objects, plugin instances or documents.
 """
+from cadastrophe.i18n import tr
 from base64 import b64encode, b64decode
 from dataclasses import replace
 from hashlib import sha256
@@ -48,28 +49,28 @@ def encode_objects(document, object_ids, registry=None):
         document.history._check_idle()
         ids = set(object_ids)
         if not ids or len(ids) > MAX_OBJECTS or not ids <= document.objects.keys():
-            raise ClipboardError("Sélection vide, invalide ou trop volumineuse.")
+            raise ClipboardError(tr("Sélection vide, invalide ou trop volumineuse."))
         from .feature_objects import BodyObject
         if any(isinstance(document.objects[key], BodyObject) for key in ids):
             if any(document.objects[key].kind is not ObjectType.BODY for key in ids):
-                raise ClipboardError("Sélectionnez uniquement les corps à copier ; leurs recettes seront incluses.")
+                raise ClipboardError(tr("Sélectionnez uniquement les corps à copier ; leurs recettes seront incluses."))
             from .clipboard_graph import encode_graph
             return encode_graph(document, tuple(k for k in document.objects if k in ids), registry)
         if any(document.objects[key].expressions for key in ids):
-            raise ClipboardError("Les équations exigent une construction paramétrique à copier.")
+            raise ClipboardError(tr("Les équations exigent une construction paramétrique à copier."))
         records, entries, owners, total = [], [], set(), 0
         for obj in document.objects.values():
             if obj.id not in ids:
                 continue
             if obj.kind is ObjectType.REFERENCE_PLANE:
-                raise ClipboardError("Les plans de référence ne peuvent pas être copiés ou coupés.")
+                raise ClipboardError(tr("Les plans de référence ne peuvent pas être copiés ou coupés."))
             if obj.kind is not ObjectType.BODY:
-                raise ClipboardError("La copie d’objets logiques n’est pas encore disponible.")
+                raise ClipboardError(tr("La copie d’objets logiques n’est pas encore disponible."))
             registry.check_clipboard_object(obj)
             payload = encode_shape(obj.shape, obj.kind)
             total += len(payload)
             if len(payload) > MAX_SHAPE or total > MAX_PAYLOAD * 3 // 4:
-                raise ClipboardError("La géométrie dépasse la taille autorisée du presse-papiers.")
+                raise ClipboardError(tr("La géométrie dépasse la taille autorisée du presse-papiers."))
             record = dict(id=obj.id, kind=obj.kind.value, name=obj.name, visible=obj.visible,
                           color=obj.color, revision=obj.revision, plane=None, transparency=obj.transparency,
                           brep=dict(path=f"shapes/{obj.id}.brep", sha256=sha256(payload).hexdigest()))
@@ -87,12 +88,12 @@ def encode_objects(document, object_ids, registry=None):
                     length_unit="mm", required_plugins=sorted(owners), objects=entries)
         result = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
         if len(result) > MAX_PAYLOAD:
-            raise ClipboardError("Le contenu dépasse la taille autorisée du presse-papiers.")
+            raise ClipboardError(tr("Le contenu dépasse la taille autorisée du presse-papiers."))
         return result
     except ClipboardError:
         raise
     except (DocumentFileError, ValueError, TypeError, KeyError, RuntimeError, OverflowError, RecursionError) as exc:
-        raise ClipboardError(f"Copie impossible : {exc}") from exc
+        raise ClipboardError(tr('Copie impossible : {0}', exc)) from exc
 
 
 def decode_objects(payload, registry=None):
@@ -100,7 +101,7 @@ def decode_objects(payload, registry=None):
     registry = registry if registry is not None else ObjectTypeRegistry()
     try:
         if type(payload) is not bytes or not payload or len(payload) > MAX_PAYLOAD:
-            raise ClipboardError("Contenu de presse-papiers absent ou trop volumineux.")
+            raise ClipboardError(tr("Contenu de presse-papiers absent ou trop volumineux."))
         data = json.loads(payload.decode("utf-8"), object_pairs_hook=_unique_keys,
                           parse_constant=_invalid_constant)
         if isinstance(data, dict) and data.get("schema_version") in (2, 3):
@@ -108,16 +109,16 @@ def decode_objects(payload, registry=None):
             return decode_graph(data, registry)
         _fields(data, "format schema_version source_document length_unit required_plugins objects", "Presse-papiers")
         if data["format"] != FORMAT:
-            raise ClipboardError("Ce contenu n’est pas un presse-papiers CADastrophe.")
+            raise ClipboardError(tr("Ce contenu n’est pas un presse-papiers CADastrophe."))
         if type(data["schema_version"]) is not int or data["schema_version"] != SCHEMA_VERSION:
-            raise ClipboardError(f"Version de presse-papiers non prise en charge : {data['schema_version']}.")
+            raise ClipboardError(tr('Version de presse-papiers non prise en charge : {0}.', data['schema_version']))
         _uuid(data["source_document"])
         if data["length_unit"] != "mm":
-            raise ClipboardError("Unité interne du presse-papiers non prise en charge (mm attendu).")
+            raise ClipboardError(tr("Unité interne du presse-papiers non prise en charge (mm attendu)."))
         registry.check_requirements(data["required_plugins"])
         entries = data["objects"]
         if type(entries) is not list or not 0 < len(entries) <= MAX_OBJECTS:
-            raise ClipboardError("Liste d’objets vide, invalide ou trop volumineuse.")
+            raise ClipboardError(tr("Liste d’objets vide, invalide ou trop volumineuse."))
         ids, owners, objects, records = set(), set(), [], []
         # Validate ALL records, B-Reps and plugin data before remapping/insertion.
         for entry in entries:
@@ -125,14 +126,14 @@ def decode_objects(payload, registry=None):
             record = entry["object"]
             kind, plane, color = _record(record, allow_extensions=True, appearance=True)
             if kind is not ObjectType.BODY or record["id"] in ids:
-                raise ClipboardError("Plan de référence ou identifiant dupliqué dans le presse-papiers.")
+                raise ClipboardError(tr("Plan de référence ou identifiant dupliqué dans le presse-papiers."))
             ids.add(record["id"])
             encoded = entry["payload"]
             if type(encoded) is not str or len(encoded) > 4 * ((MAX_SHAPE + 2) // 3):
-                raise ClipboardError("Charge B-Rep invalide ou trop volumineuse.")
+                raise ClipboardError(tr("Charge B-Rep invalide ou trop volumineuse."))
             shape_bytes = b64decode(encoded, validate=True)
             if len(shape_bytes) > MAX_SHAPE or sha256(shape_bytes).hexdigest() != record["brep"]["sha256"]:
-                raise ClipboardError("B-Rep corrompu : taille ou empreinte invalide.")
+                raise ClipboardError(tr("B-Rep corrompu : taille ou empreinte invalide."))
             base = SceneObject(record["name"], decode_shape(shape_bytes, kind), color, plane,
                                record["visible"], record["id"], record["revision"], kind=kind,
                                transparency=record["transparency"], material=decode_material(record.get('material')))
@@ -143,7 +144,7 @@ def decode_objects(payload, registry=None):
             objects.append(base)
             records.append(record)
         if owners != set(data["required_plugins"]):
-            raise ClipboardError("Les plugins requis ne correspondent pas aux objets copiés.")
+            raise ClipboardError(tr("Les plugins requis ne correspondent pas aux objets copiés."))
         _references_resolved(registry, records, ids)
         id_map = {key: str(uuid4()) for key in ids}
         result = []
@@ -158,7 +159,7 @@ def decode_objects(payload, registry=None):
     except ClipboardError:
         raise
     except (DocumentFileError, ValueError, TypeError, KeyError, RuntimeError, OverflowError, RecursionError) as exc:
-        raise ClipboardError(f"Collage impossible : {exc}") from exc
+        raise ClipboardError(tr('Collage impossible : {0}', exc)) from exc
 
 
 class MimeClipboard:
@@ -210,15 +211,15 @@ class MimeClipboard:
     def _read_once(self, mime_type, limit):
         mime = self.backend.mimeData()
         if mime is None or not mime.hasFormat(mime_type):
-            raise ClipboardError("Le presse-papiers ne contient pas ce type de données CADastrophe.")
+            raise ClipboardError(tr("Le presse-papiers ne contient pas ce type de données CADastrophe."))
         raw = mime.data(mime_type)
         if raw.size() > limit:
-            raise ClipboardError("Le contenu dépasse la taille autorisée du presse-papiers.")
+            raise ClipboardError(tr("Le contenu dépasse la taille autorisée du presse-papiers."))
         return bytes(raw)
 
     def write(self, mime_type, payload):
         if type(payload) is not bytes or not payload or len(payload) > MAX_PAYLOAD:
-            raise ClipboardError("Charge de presse-papiers vide ou trop volumineuse.")
+            raise ClipboardError(tr("Charge de presse-papiers vide ou trop volumineuse."))
         # Windows can briefly deny OleSetClipboard while another process reads
         # the shared clipboard. Retry only the real Qt transport, with a fresh
         # owned MIME object each time. Never pump application events here: a
@@ -236,7 +237,7 @@ class MimeClipboard:
                 pass
             if attempt+1 < attempts:
                 QThread.msleep(20)
-        raise ClipboardError("Le presse-papiers système n’a pas accepté la copie ; aucun objet n’a été coupé.")
+        raise ClipboardError(tr("Le presse-papiers système n’a pas accepté la copie ; aucun objet n’a été coupé."))
 
 
 class ObjectClipboard:
@@ -275,7 +276,7 @@ class ObjectClipboard:
             if cut:
                 if (set(document.objects) != set(snapshot) or any(document.objects[k] is not v for k, v in snapshot.items())
                         or metadata != (document.variables, document.variable_source, document.configuration_state)):
-                    raise ClipboardError("Le document a changé pendant la copie ; aucun objet n’a été coupé.")
+                    raise ClipboardError(tr("Le document a changé pendant la copie ; aucun objet n’a été coupé."))
                 document.remove_graph(remove)
             return len(object_ids)
         if cut:
@@ -291,15 +292,14 @@ class ObjectClipboard:
                 try:
                     extension, _ = self.registry.encode(obj)
                     if selected.intersection(self.registry.clipboard_references(extension)):
-                        raise ClipboardError(f"Coupe refusée : {obj.name} référence un objet sélectionné. "
-                                             "Incluez aussi cet objet dans la sélection.")
+                        raise ClipboardError(tr('Coupe refusée : {0} référence un objet sélectionné. Incluez aussi cet objet dans la sélection.', obj.name))
                 except ValueError as exc:
                     raise ClipboardError(str(exc)) from exc
         self.transport.write(MIME_TYPE, payload)
         if cut:
             if (set(document.objects) != set(snapshot) or any(document.objects[k] is not v for k, v in snapshot.items())
                     or metadata != (document.variables, document.variable_source, document.configuration_state)):
-                raise ClipboardError("Le document a changé pendant la copie ; aucun objet n’a été coupé.")
+                raise ClipboardError(tr("Le document a changé pendant la copie ; aucun objet n’a été coupé."))
             document.history._check_idle()
             document.history.execute(CutObjects(document, set(object_ids)))
         return len(object_ids)
@@ -321,7 +321,7 @@ class ObjectClipboard:
             from .persistence import MAX_OBJECTS as MAX_DOCUMENT_OBJECTS
             try:
                 if len(document.objects)+len(renamed) > MAX_DOCUMENT_OBJECTS:
-                    raise ClipboardError("Le document dépasserait la limite d’objets après collage.")
+                    raise ClipboardError(tr("Le document dépasserait la limite d’objets après collage."))
                 if getattr(objects, 'parameters', False):
                     from .clipboard_parameters import paste
                     self.last_message = paste(document, objects, renamed, self.registry)

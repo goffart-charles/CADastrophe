@@ -1,4 +1,5 @@
 """Read-only X3 bridge from the public X2 provider to the native CAD engine."""
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 
 from cadastrophe.core.extrusion import extrude_face, failure, validate_options
@@ -28,7 +29,7 @@ class Extrusions:
     def build(self, document, sketch_id, depth, *, reversed=False, start_offset=0., opposite_depth=None, contour_ids=(),
               tolerance=1e-7, support_shapes=None, trace=None):
         if self.closed:
-            raise RuntimeError("Le service d'extrusion est fermé.")
+            raise RuntimeError(tr("Le service d'extrusion est fermé."))
         error = validate_options(depth, reversed, tolerance, opposite_depth=opposite_depth)
         if error is not None:
             return error
@@ -39,13 +40,13 @@ class Extrusions:
         except (ValueError, RuntimeError) as exc:
             return failure("profile_error", str(exc))
         if len(profiles.regions) != 1:
-            return failure("multiple_regions", "Le profil contient plusieurs régions : sélectionnez une seule région pour ce corps.",
+            return failure("multiple_regions", tr("Le profil contient plusieurs régions : sélectionnez une seule région pour ce corps."),
                            (region.id for region in profiles.regions))
         region = profiles.regions[0]
         result = extrude_face(region.face, depth, reversed=reversed, start_offset=start_offset,
                               opposite_depth=opposite_depth, tolerance=profiles.tolerance, trace=trace)
         if set(document.objects) != set(snapshots) or any(document.objects[key] is not obj for key, obj in snapshots.items()):
-            return failure("stale_input", "Le document a changé pendant le calcul ; l'extrusion est abandonnée.")
+            return failure("stale_input", tr("Le document a changé pendant le calcul ; l'extrusion est abandonnée."))
         if not result.success:
             result = replace(result, diagnostics=tuple(replace(diagnostic, region_ids=(region.id,))
                                                       for diagnostic in result.diagnostics))
@@ -54,14 +55,14 @@ class Extrusions:
     def build_boss(self, document, sketch_id, target_id, depth, **options):
         """Read-only preview against one explicitly selected current body."""
         if self.closed:
-            raise RuntimeError("Le service d'extrusion est fermé.")
+            raise RuntimeError(tr("Le service d'extrusion est fermé."))
         target = document.objects.get(target_id)
         if target is None or target.kind is not ObjectType.BODY or target.shape is None:
-            return failure("missing_target", "Sélectionnez un corps cible valide pour la fusion.")
+            return failure("missing_target", tr("Sélectionnez un corps cible valide pour la fusion."))
         if type(target) is not SceneObject and not isinstance(target, BodyObject):
-            return failure("unsupported_target", "Ce type de corps appartient à un autre plugin et ne peut pas être adopté.")
+            return failure("unsupported_target", tr("Ce type de corps appartient à un autre plugin et ne peut pas être adopté."))
         if isinstance(target, BodyObject) and body_result(document, target_id).status is not ResultStatus.READY:
-            return failure("dirty_target", "Le corps cible doit être recalculé avant la fusion.")
+            return failure("dirty_target", tr("Le corps cible doit être recalculé avant la fusion."))
         snapshots = dict(document.objects)
         if len(options.get("contour_ids", ())) > 1:
             from .extrusion_plan import prisms, combine
@@ -73,7 +74,7 @@ class Extrusions:
             prism = self.build(document, sketch_id, depth, **options)
             result = self._combine(target.shape, prism)
         if set(document.objects) != set(snapshots) or any(document.objects[key] is not obj for key, obj in snapshots.items()):
-            return failure("stale_input", "Le document a changé pendant la fusion ; résultat abandonné.")
+            return failure("stale_input", tr("Le document a changé pendant la fusion ; résultat abandonné."))
         return result
 
     def plan(self, document, sketch_id, depth, **options):
@@ -83,13 +84,13 @@ class Extrusions:
     def build_cut(self, document, sketch_id, target_id, depth, **options):
         from .cut_service import build_cut
         if self.closed:
-            raise RuntimeError("Le service d’extrusion est fermé.")
+            raise RuntimeError(tr("Le service d’extrusion est fermé."))
         return build_cut(self, document, sketch_id, target_id, depth, **options)
 
     def cut_plan(self, document, sketch_id, depth, **options):
         from .cut_service import cut_plan
         if self.closed:
-            raise RuntimeError("Le service d’extrusion est fermé.")
+            raise RuntimeError(tr("Le service d’extrusion est fermé."))
         return cut_plan(self, document, sketch_id, depth, **options)
 
     @staticmethod

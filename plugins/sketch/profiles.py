@@ -1,4 +1,5 @@
 """Pure, bounded closed-contour analysis. Does not heal or mutate the sketch."""
+from cadastrophe.plugin_api import tr
 from dataclasses import dataclass,replace
 from math import floor, isfinite, ulp
 from time import perf_counter
@@ -62,9 +63,9 @@ class Analysis:
 
 def analyze(sketch,*,tolerance=1e-7,time_budget=1.):
     if type(tolerance) not in (float,int) or not isfinite(tolerance) or tolerance <= 0:
-        raise ValueError("La tolérance doit être un nombre positif fini en mm.")
+        raise ValueError(tr("La tolérance doit être un nombre positif fini en mm."))
     if not isfinite(time_budget) or time_budget <= 0:
-        raise ValueError("Le budget d’analyse doit être positif et fini.")
+        raise ValueError(tr("Le budget d’analyse doit être positif et fini."))
     entities = tuple(e for e in sketch.profile_entities if type(e) is not Point)
     ignored = tuple(e.id for e in sketch.entities if type(e) is Point)
     result = Analysis(sketch,float(tolerance),ignored_points=ignored)
@@ -79,7 +80,7 @@ def analyze(sketch,*,tolerance=1e-7,time_budget=1.):
         magnitude = max((abs(v) for e in entities for p in (ends(e) or (e.center,)) for v in (p.u,p.v)),default=1.)
         magnitude = max(magnitude,max((max(abs(e.center.u),abs(e.center.v))+e.radius for e in entities if isinstance(e,Circle)),default=0.))
         if not isfinite(magnitude):
-            raise ValueError("Les coordonnées dépassent la précision numérique disponible.")
+            raise ValueError(tr("Les coordonnées dépassent la précision numérique disponible."))
         result = replace(result,tolerance=max(float(tolerance),8*ulp(magnitude)))
         return _analyze(result,entities,deadline)
     except TimeoutError:
@@ -178,7 +179,7 @@ def _analyze(result,curves,deadline):
                     break
                 current = next(k for k,_,_ in nodes[node] if k != current)
                 if len(uses) > len(component):
-                    raise ValueError("Parcours du contour ambigu.")
+                    raise ValueError(tr("Parcours du contour ambigu."))
         signed = area(uses,entities)
         if not isfinite(signed) or abs(signed) <= tol*tol:
             diagnostics.append(Diagnostic("degenerate_area","Contour d’aire nulle ou numériquement indéterminée.",tuple(u.entity_id for u in uses)))

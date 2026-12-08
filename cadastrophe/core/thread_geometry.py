@@ -1,4 +1,5 @@
 """Derived profile, exact helix and checked cutting volumes of a thread."""
+from cadastrophe.i18n import tr
 from math import pi, sin, cos, tan, radians
 
 from .native_naming import subshapes, resolve, static_topology
@@ -18,11 +19,11 @@ def cylindrical_support(shape, face, parameters=None):
     checked_solid(shape)
     surface = BRepAdaptor_Surface(topods.Face(face), True)
     if surface.GetType() != GeomAbs_Cylinder:
-        raise ValueError("Le filetage exige une face cylindrique.")
+        raise ValueError(tr("Le filetage exige une face cylindrique."))
     cylinder = surface.Cylinder()
     u0, u1, v0, v1 = breptools.UVBounds(topods.Face(face))
     if abs(u1 - u0 - 2 * pi) > 1e-6 or not 0 < v1 - v0 < 1e9:
-        raise ValueError("Choisissez une portée cylindrique complète et de longueur finie.")
+        raise ValueError(tr("Choisissez une portée cylindrique complète et de longueur finie."))
     # Establish the material side geometrically, independent of face orientation.
     point = surface.Value((u0 + u1) / 2, (v0 + v1) / 2)
     axis = Vec3(*cylinder.Axis().Direction().Coord())
@@ -33,14 +34,14 @@ def cylindrical_support(shape, face, parameters=None):
     if parameters is not None:
         p = parameters
         if internal != p.internal:
-            raise ValueError("La face sélectionnée ne correspond pas au type interne/externe demandé.")
+            raise ValueError(tr("La face sélectionnée ne correspond pas au type interne/externe demandé."))
         radius = cylinder.Radius()
         if not internal and abs(2 * radius - p.diameter) > 1e-5:
-            raise ValueError("Le diamètre de la tige doit correspondre au diamètre nominal ; modifiez le support ou le filetage.")
+            raise ValueError(tr("Le diamètre de la tige doit correspondre au diamètre nominal ; modifiez le support ou le filetage."))
         if internal and not p.diameter / 2 - p.depth - 1e-6 <= radius < p.diameter / 2 - 1e-5:
-            raise ValueError("Le diamètre de l’avant-trou est incompatible avec le profil choisi.")
+            raise ValueError(tr("Le diamètre de l’avant-trou est incompatible avec le profil choisi."))
         if p.offset + p.length > v1 - v0 + 1e-6:
-            raise ValueError("La longueur filetée et son décalage dépassent la portée cylindrique.")
+            raise ValueError(tr("La longueur filetée et son décalage dépassent la portée cylindrique."))
     return cylinder, v0, v1, internal
 
 
@@ -162,7 +163,7 @@ def thread_tools_steps(shape, parameters, *, topology=None, trace=None):
         yield start, p.starts, "Construction du filet hélicoïdal"
         maker.Build()
         if not maker.IsDone() or not maker.MakeSolid():
-            raise ValueError("Impossible de fermer le volume de coupe du filetage.")
+            raise ValueError(tr("Impossible de fermer le volume de coupe du filetage."))
         tool = checked_solid(maker.Shape())
         if trace is not None:
             names = []
@@ -174,10 +175,10 @@ def thread_tools_steps(shape, parameters, *, topology=None, trace=None):
         yield start, p.starts, "Ajustement des extrémités du filet"
         cut = build_boolean(BRepAlgoAPI_Common, tool, clip)
         if not cut.IsDone():
-            raise ValueError("Impossible de limiter la longueur du filetage.")
+            raise ValueError(tr("Impossible de limiter la longueur du filetage."))
         solids = checked_solids(cut.Shape())
         if len(solids) != 1:
-            raise ValueError("Le filet doit produire un volume de coupe continu.")
+            raise ValueError(tr("Le filet doit produire un volume de coupe continu."))
         result = solids[0]
         if trace is not None:
             trace.operation(cut, (tool, clip), result)
@@ -224,8 +225,8 @@ def thread_tools_steps(shape, parameters, *, topology=None, trace=None):
         domain = BRepPrimAPI_MakeCylinder(axis(0), cylinder.Radius()+1e-6, p.length).Shape()
         outside = build_boolean(BRepAlgoAPI_Cut, shape, domain)
         if not outside.IsDone():
-            raise ValueError("Impossible de vérifier la portée du filetage.")
+            raise ValueError(tr("Impossible de vérifier la portée du filetage."))
         overlap = build_boolean(BRepAlgoAPI_Common, outside.Shape(), compound(tuple(outputs)))
         if not overlap.IsDone() or abs(precise_volume(overlap.Shape())) > max(1e-7, precise_volume(shape)*1e-8):
-            raise ValueError("Le volume de coupe touche une autre zone du corps ; modifiez la portée ou le profil du filetage.")
+            raise ValueError(tr("Le volume de coupe touche une autre zone du corps ; modifiez la portée ou le profil du filetage."))
     return tuple(outputs)

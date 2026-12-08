@@ -4,13 +4,14 @@ from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (QTabWidget, QScrollArea, QWidget, QHBoxLayout,
     QVBoxLayout, QToolButton, QSizePolicy, QLabel)
 from .themes import theme_tokens
+from ..i18n import tr
 
 
 class ToolRibbon(QTabWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("toolRibbon")
-        self.setAccessibleName("Ateliers de conception")
+        self.setAccessibleName(tr("Ateliers de conception"))
         self.setDocumentMode(True)
         self.setTabPosition(QTabWidget.TabPosition.North)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -30,7 +31,7 @@ class ToolRibbon(QTabWidget):
             row.addStretch()
             scroll.setWidget(page)
             self._pages[title] = row
-            self.addTab(scroll, title)
+            self.addTab(scroll, tr(title))
         self.setCurrentIndex(0)
 
     def sizeHint(self) -> QSize:
@@ -44,12 +45,12 @@ class ToolRibbon(QTabWidget):
     def add_group(self, tab: str, title: str) -> QHBoxLayout:
         group = QWidget()
         group.setProperty("role", "commandGroup")
-        group.setAccessibleName(title)
+        group.setAccessibleName(tr(title))
         group.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
         layout = QVBoxLayout(group)
         layout.setContentsMargins(5, 3, 5, 3)
         layout.setSpacing(2)
-        label = QLabel(title.upper())
+        label = QLabel(tr(title).upper())
         label.setProperty("role", "commandGroupTitle")
         layout.addWidget(label)
         body = QWidget(group)

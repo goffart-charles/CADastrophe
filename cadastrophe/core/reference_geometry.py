@@ -1,4 +1,5 @@
 """Resolve persistent geometric inputs; never substitute a cached face index."""
+from cadastrophe.i18n import tr
 from math import cos, sin, radians
 
 from ..geometry import Vec3, WorkPlane, natural_plane_up
@@ -18,8 +19,8 @@ def state_for(document, ref):
         roots = tuple(dict.fromkeys(key for d in state.diagnostics for key in (d.root_ids or (d.feature_id,))
                       if isinstance(document.objects.get(key), ConstructionFeature) and not document.objects[key].enabled))
         if roots:
-            raise InactiveReferenceError("Référence indisponible : " + state.message, roots)
-        raise ValueError("Le producteur de la référence est en erreur ou doit être reconstruit. " + state.message)
+            raise InactiveReferenceError(tr("Référence indisponible : ") + state.message, roots)
+        raise ValueError(tr("Le producteur de la référence est en erreur ou doit être reconstruit. ") + state.message)
     return state
 
 
@@ -43,11 +44,11 @@ def resolve_topology(document, ref, topology, *, state=None):
     inactive = isinstance(producer, ConstructionFeature) and not producer.enabled
     legacy_roots = inactive_ancestors(document, ref) if not topology.labels else ()
     if legacy_roots:
-        raise InactiveReferenceError("Ancienne référence après désactivation : choisissez une géométrie nommée.", legacy_roots)
+        raise InactiveReferenceError(tr("Ancienne référence après désactivation : choisissez une géométrie nommée."), legacy_roots)
     try:
         state = state_for(document, ref) if state is None else state
         if inactive and not topology.labels:
-            raise ValueError("Cette ancienne référence ne possède pas de noms persistants.")
+            raise ValueError(tr("Cette ancienne référence ne possède pas de noms persistants."))
         return resolve(state.shape, topology, state.topology)
     except ValueError as exc:
         roots = tuple(obj.id for obj in document.objects.values()
@@ -58,7 +59,7 @@ def resolve_topology(document, ref, topology, *, state=None):
         if roots:
             names = ", ".join(document.objects[key].name for key in roots)
             raise InactiveReferenceError(
-                f"Référence indisponible après désactivation de {names} : {exc}", roots) from exc
+                tr('Référence indisponible après désactivation de {0} : {1}', names, exc), roots) from exc
         raise
 
 
@@ -69,7 +70,7 @@ def face_plane(face, name="Face"):
     from OCC.Core.TopoDS import topods
     surface = BRepAdaptor_Surface(topods.Face(face), True)
     if surface.GetType() != GeomAbs_Plane:
-        raise ValueError("La référence doit être une face plane.")
+        raise ValueError(tr("La référence doit être une face plane."))
     axes = surface.Plane().Position()
     normal = Vec3(*axes.Direction().Coord()) * (-1 if face.Orientation() == TopAbs_REVERSED else 1)
     v = natural_plane_up(normal)
@@ -83,30 +84,30 @@ def resolve_reference(document, ref, *, visiting=()):
         return Vec3(*ref.values)
     obj = document.objects.get(ref.object_id)
     if obj is None:
-        raise ValueError("Référence géométrique perdue : objet supprimé.")
+        raise ValueError(tr("Référence géométrique perdue : objet supprimé."))
     if ref.kind == "plane":
         if obj.plane is None:
-            raise ValueError("La référence ne désigne pas un plan.")
+            raise ValueError(tr("La référence ne désigne pas un plan."))
         return resolve_plane(document, obj, visiting=visiting)
     if ref.kind.startswith("sketch_"):
         from .feature_objects import SketchSourceObject
         if not isinstance(obj, SketchSourceObject):
-            raise ValueError("La référence ne désigne pas une esquisse.")
+            raise ValueError(tr("La référence ne désigne pas une esquisse."))
         # The profile provider owns placement and external-constraint solving.
         resolver = getattr(document, "resolve_sketch", None)
         obj = resolver(obj) if callable(resolver) else obj.resolved(document)
         sketch = obj.sketch
         entity = next((e for e in sketch.all_entities if e.id == ref.entity_id),None)
         if entity is None:
-            raise ValueError("Référence d’esquisse perdue : ligne ou point supprimé.")
+            raise ValueError(tr("Référence d’esquisse perdue : ligne ou point supprimé."))
         if ref.kind == "sketch_line":
             if entity.kind != "segment":
-                raise ValueError("Choisissez une ligne droite comme axe.")
+                raise ValueError(tr("Choisissez une ligne droite comme axe."))
             a, b = sketch.to_world(entity.start), sketch.to_world(entity.end)
             return a, (b-a).normalized()
         point = getattr(entity, ref.part, None)
         if point is None:
-            raise ValueError("Le point d’esquisse n’existe plus.")
+            raise ValueError(tr("Le point d’esquisse n’existe plus."))
         return sketch.to_world(point)
     from .native_naming import resolve
     state = state_for(document, BodyStateRef(ref.object_id, ref.producer_id))
@@ -122,7 +123,7 @@ def resolve_reference(document, ref, *, visiting=()):
     from OCC.Core.TopoDS import topods
     curve = BRepAdaptor_Curve(topods.Edge(shape))
     if curve.GetType() != GeomAbs_Line:
-        raise ValueError("Choisissez une arête rectiligne comme axe ou direction.")
+        raise ValueError(tr("Choisissez une arête rectiligne comme axe ou direction."))
     line = curve.Line()
     return Vec3(*line.Location().Coord()), Vec3(*line.Direction().Coord())
 
@@ -131,7 +132,7 @@ def resolve_plane(document, obj, *, visiting=()):
     if not isinstance(obj, DatumPlaneObject):
         return obj.plane
     if obj.id in visiting:
-        raise ValueError("Dépendance circulaire entre les plans et leurs références.")
+        raise ValueError(tr("Dépendance circulaire entre les plans et leurs références."))
     p = obj.parameters
     refs = [(resolve_axis_reference(document, r, visiting=(*visiting, obj.id)) if p.method == "inclined" and i == 1
              else resolve_reference(document, r, visiting=(*visiting, obj.id))) for i, r in enumerate(p.references)]
@@ -139,21 +140,21 @@ def resolve_plane(document, obj, *, visiting=()):
     if p.method == "three_points":
         a, b, c = refs
         if not all(isinstance(point, Vec3) for point in refs):
-            raise ValueError("Choisissez trois points distincts et non alignés.")
+            raise ValueError(tr("Choisissez trois points distincts et non alignés."))
         if (b-a).norm() < 1e-9:
-            raise ValueError("Les trois points sont confondus ou alignés.")
+            raise ValueError(tr("Les trois points sont confondus ou alignés."))
         u, normal = (b-a).normalized(), (b-a).cross(c-a)
         if normal.norm() <= max(1e-9, (b-a).norm()*(c-a).norm()*1e-10):
-            raise ValueError("Les trois points sont confondus ou alignés.")
+            raise ValueError(tr("Les trois points sont confondus ou alignés."))
         return WorkPlane(obj.name, a, u, normal.normalized().cross(u))
     plane = refs[0]
     if not isinstance(plane, WorkPlane):
-        raise ValueError("Choisissez un plan ou une face plane.")
+        raise ValueError(tr("Choisissez un plan ou une face plane."))
     if p.method == "offset":
         return WorkPlane(obj.name, plane.origin+plane.normal*(sign*p.distance), plane.u, plane.v)
     origin, direction = axis_value(refs[1])
     if abs(direction.dot(plane.normal)) > 1e-8 or abs((origin-plane.origin).dot(plane.normal)) > 1e-6:
-        raise ValueError("La charnière doit appartenir au plan de référence.")
+        raise ValueError(tr("La charnière doit appartenir au plan de référence."))
     angle = radians(sign*p.angle)
     def rotate(vector):
         return vector*cos(angle)+direction.cross(vector)*sin(angle)+direction*(direction.dot(vector)*(1-cos(angle)))
@@ -164,7 +165,7 @@ def axis_value(value):
     if isinstance(value, WorkPlane):
         return value.origin, value.normal
     if type(value) is not tuple or len(value) != 2 or not all(isinstance(v, Vec3) for v in value):
-        raise ValueError("Choisissez une ligne, un axe ou une arête rectiligne.")
+        raise ValueError(tr("Choisissez une ligne, un axe ou une arête rectiligne."))
     return value
 
 
@@ -193,14 +194,14 @@ def resolve_axis_reference(document, ref, *, visiting=()):
         elif surface.GetType() == GeomAbs_Torus:
             axis = surface.Torus().Axis()
         else:
-            raise ValueError("Cette face ne définit pas un axe unique : choisissez une face cylindrique ou une arête droite/circulaire.")
+            raise ValueError(tr("Cette face ne définit pas un axe unique : choisissez une face cylindrique ou une arête droite/circulaire."))
     else:
         curve = BRepAdaptor_Curve(topods.Edge(shape))
         if curve.GetType() == GeomAbs_Line:
             line = curve.Line()
             return Vec3(*line.Location().Coord()), Vec3(*line.Direction().Coord())
         if curve.GetType() != GeomAbs_Circle:
-            raise ValueError("Choisissez une arête droite ou circulaire pour définir l’axe.")
+            raise ValueError(tr("Choisissez une arête droite ou circulaire pour définir l’axe."))
         axis = curve.Circle().Axis()
     return Vec3(*axis.Location().Coord()), Vec3(*axis.Direction().Coord())
 
@@ -217,12 +218,12 @@ def capture_reference(document, item):
     from .native_naming import capture
     obj = document.objects.get(item.object_id)
     if obj is None or obj.revision != item.revision:
-        raise ValueError("La sélection géométrique est périmée.")
+        raise ValueError(tr("La sélection géométrique est périmée."))
     if obj.kind is ObjectType.REFERENCE_PLANE:
         return GeometryReference("plane", obj.id)
     kind = {"Arête": "Edge", "Sommet": "Vertex"}.get(item.topology, item.topology)
     if obj.kind is not ObjectType.BODY or kind not in {"Face", "Edge", "Vertex"}:
-        raise ValueError("Sélectionnez une face plane, une arête droite ou un sommet.")
+        raise ValueError(tr("Sélectionnez une face plane, une arête droite ou un sommet."))
     from .history_position import current_state_ref
     producer = current_state_ref(document, obj.id).producer_id
     state = state_for(document, BodyStateRef(obj.id, producer))

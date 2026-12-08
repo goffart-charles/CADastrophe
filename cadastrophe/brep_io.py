@@ -1,4 +1,5 @@
 """The native OCCT codec used by document persistence, without view handles."""
+from cadastrophe.i18n import tr
 from OCC.Core.BRepCheck import BRepCheck_Analyzer
 from OCC.Core.BRepTools import BRepTools_ShapeSet
 from OCC.Core.TopAbs import TopAbs_FACE
@@ -9,9 +10,9 @@ from .document import ObjectType
 
 def _validate(shape, kind):
     if not isinstance(shape, TopoDS_Shape) or shape.IsNull() or not BRepCheck_Analyzer(shape).IsValid():
-        raise ValueError("Forme B-Rep absente ou géométrie invalide.")
+        raise ValueError(tr("Forme B-Rep absente ou géométrie invalide."))
     if kind is ObjectType.REFERENCE_PLANE and shape.ShapeType() != TopAbs_FACE:
-        raise ValueError("La géométrie d’un plan doit être une face.")
+        raise ValueError(tr("La géométrie d’un plan doit être une face."))
 
 
 def encode_shape(shape, kind):

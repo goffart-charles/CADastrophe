@@ -1,4 +1,5 @@
 """AIS picking / UUID selection and detached, atomic drag transactions (E4)."""
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 
 from .clipboard import MIME_TYPE, MAX_PAYLOAD, encode_entities, decode_entities
@@ -118,7 +119,7 @@ class EntityInteraction:
     def candidate(self, point):
         pending = self.pending
         if self.obj.revision != pending["revision"]:
-            raise ValueError("L’esquisse a changé pendant le déplacement.")
+            raise ValueError(tr("L’esquisse a changé pendant le déplacement."))
         if pending["handle"]:
             keys = {e.id for e in pending["entities"]}
             if not any(r.entity_id in keys for c in self.obj.sketch.constraints for r in c.refs):
@@ -154,7 +155,7 @@ class EntityInteraction:
         point = self.session._project(x,y)
         try:
             if point is None:
-                raise ValueError("Aucune intersection avec le support.")
+                raise ValueError(tr("Aucune intersection avec le support."))
             entities = self.candidate(point)
             self.base.set_state(hidden_ids=(entity.id for entity in entities))
             self.overlay.set_state(interactive=False)
@@ -196,7 +197,7 @@ class EntityInteraction:
             elif dragged:
                 point = self.session._project(x,y)
                 if point is None:
-                    raise ValueError("Déplacement annulé : le rayon ne rencontre pas le support.")
+                    raise ValueError(tr("Déplacement annulé : le rayon ne rencontre pas le support."))
                 candidate = self.candidate(point)
                 constraints = self.drag_constraints(point)
                 positions = {c.id:c.label_position for c,original in zip(constraints,self.obj.sketch.constraints)

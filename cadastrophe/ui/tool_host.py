@@ -3,6 +3,7 @@ from PySide6.QtCore import QObject, QEvent, Qt
 from PySide6.QtWidgets import QApplication, QWidget, QTextEdit, QPlainTextEdit, QDialogButtonBox, QAbstractSpinBox
 
 from ..preview import ViewportPreview
+from ..i18n import tr
 from ..presentation import PlaneEditSurface, ToolInteractionSurface
 from .property_panel import PropertyPanel
 
@@ -27,10 +28,10 @@ class ToolUiHost(QObject):
     def open(self, title, factory, changed):
         pane = self.window.manager_pane
         self.previous_page = pane.currentWidget()
-        self.panel = PropertyPanel(title, pane.properties_stack)
+        self.panel = PropertyPanel(tr(title), pane.properties_stack)
         editor = factory(self.panel, changed)
         if not isinstance(editor, QWidget) or editor is self.panel:
-            raise ValueError("L’éditeur de paramètres doit être un QWidget enfant.")
+            raise ValueError(tr("L’éditeur de paramètres doit être un QWidget enfant."))
         self.panel.set_editor(editor)
         document = self.window.services.active_document
         if document is not None and (len(document.configurations) > 1 or document.configuration_state.common_values):
@@ -55,7 +56,7 @@ class ToolUiHost(QObject):
                 field.interpretText()
 
     def run_preview(self, steps, title, **callbacks):
-        return self.window.services.run_computation(steps, "Aperçu · " + title, preserve_focus=True, **callbacks)
+        return self.window.services.run_computation(steps, tr("Aperçu · {0}", tr(title)), preserve_focus=True, **callbacks)
 
     def preview(self, obj):
         tool = self.window.tool_sessions.tool
@@ -72,7 +73,7 @@ class ToolUiHost(QObject):
             self.edit_viewport.document_adapter.set_history_display(*history_display(self.edit_viewport.document))
         self.edit_viewport.begin_plane_edit(session.object_id, session.workplane)
         self.open(session.title, session.create_editor, self.window.tool_sessions.refresh_edit)
-        self.panel.buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Quitter l’esquisse")
+        self.panel.buttons.button(QDialogButtonBox.StandardButton.Ok).setText(tr("Quitter l’esquisse"))
         self.panel.buttons.button(QDialogButtonBox.StandardButton.Cancel).hide()
         self.panel.layout().removeWidget(self.panel.buttons)
         self.panel.layout().insertWidget(1,self.panel.buttons,0,Qt.AlignmentFlag.AlignLeft)
@@ -80,7 +81,7 @@ class ToolUiHost(QObject):
         self.edit_session = session
         if callable(getattr(session, "attach", None)):
             if not callable(getattr(session, "detach", None)):
-                raise ValueError("Un éditeur interactif doit fournir attach et detach.")
+                raise ValueError(tr("Un éditeur interactif doit fournir attach et detach."))
             self.edit_surface = PlaneEditSurface(self.edit_viewport, clipboard=self.window.services.clipboard,
                                                  state_changed=self.window.tool_sessions.changed.emit)
             session.attach(self.edit_surface)

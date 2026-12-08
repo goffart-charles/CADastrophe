@@ -1,4 +1,5 @@
 """Read-only subtractive extrusion over public sketch profiles and core OCCT."""
+from cadastrophe.plugin_api import tr
 from cadastrophe.core.cut import cut_solid, cut_prism, failure
 from cadastrophe.core.extrusion import validate_options
 from cadastrophe.core.body_history import body_result
@@ -18,8 +19,8 @@ def target_body(document, target_id):
     if target_id is not None:
         candidates = [body for body in candidates if body.id == target_id]
     if len(candidates) != 1:
-        raise ValueError("Choisissez un corps cible disponible pour l’enlèvement." if not candidates else
-                         "Plusieurs corps sont disponibles ; choisissez explicitement le corps cible de l’enlèvement.")
+        raise ValueError(tr("Choisissez un corps cible disponible pour l’enlèvement.") if not candidates else
+                         tr("Plusieurs corps sont disponibles ; choisissez explicitement le corps cible de l’enlèvement."))
     return candidates[0]
 
 
@@ -27,9 +28,9 @@ def cut_shape(service, document, sketch_id, base, depth, *, end_condition="blind
               opposite_condition=None, opposite_depth=None, contour_ids=(), tolerance=1e-7,
               support_shapes=None, trace=None):
     if service.closed:
-        raise RuntimeError("Le service d’extrusion est fermé.")
+        raise RuntimeError(tr("Le service d’extrusion est fermé."))
     if end_condition not in ("blind", "through_all") or (end_condition == "through_all" and depth is not None):
-        return failure("invalid_condition", "La traversée conserve sa condition paramétrique et aucune profondeur fixe."), None
+        return failure("invalid_condition", tr("La traversée conserve sa condition paramétrique et aucune profondeur fixe.")), None
     error = validate_options(depth if end_condition == "blind" else 1., reversed, tolerance)
     if error:
         return failure(error.diagnostics[0].code, error.message), None
@@ -39,7 +40,7 @@ def cut_shape(service, document, sketch_id, base, depth, *, end_condition="blind
         faces = service.region_faces(document, sketch_id, contour_ids=contour_ids,
                                           tolerance=tolerance, support_shapes=support_shapes)
         if not faces.regions:
-            return failure("missing_profile", "Sélectionnez une région fermée à enlever."), None
+            return failure("missing_profile", tr("Sélectionnez une région fermée à enlever.")), None
         tools = []
         for region in faces.regions:
             prism = cut_prism(base, region.face, parameters, tolerance=faces.tolerance, trace=trace)
@@ -71,7 +72,7 @@ def build_cut(service, document, sketch_id, target_id, depth, **options):
         return failure("missing_target", str(exc))
     result, _ = cut_shape(service, document, sketch_id, target.shape, depth, **options)
     if set(document.objects) != set(snapshots) or any(document.objects[key] is not obj for key, obj in snapshots.items()):
-        return failure("stale_input", "Le document a changé pendant la coupe ; résultat abandonné.")
+        return failure("stale_input", tr("Le document a changé pendant la coupe ; résultat abandonné."))
     return result
 
 
@@ -80,7 +81,7 @@ def cut_plan(service, document, sketch_id, depth, *, target_id=None, **options):
     target = target_body(document, target_id)
     result, translation = cut_shape(service, document, sketch_id, target.shape, depth, **options)
     if set(document.objects) != set(snapshots) or any(document.objects[key] is not obj for key, obj in snapshots.items()):
-        raise ValueError("Le document a changé pendant la coupe ; résultat abandonné.")
+        raise ValueError(tr("Le document a changé pendant la coupe ; résultat abandonné."))
     if not result.success:
         raise ValueError(result.message)
     contours = tuple(options.get("contour_ids", ()))

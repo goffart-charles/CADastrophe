@@ -5,6 +5,7 @@ import logging
 from typing import Protocol
 
 from PySide6.QtCore import QObject, Signal
+from .i18n import current_language, tr
 
 from .core.object_types import ObjectCodec
 from .core.construction_state import ConfigurationIdentity, FeatureDependencies
@@ -158,10 +159,10 @@ class ApplicationServices(QObject):
     def select_objects(self, object_ids):
         """Select whole objects through the common native/tree selection authority."""
         if not self.editable:
-            raise RuntimeError("Terminez l’opération en cours avant de changer la sélection.")
+            raise RuntimeError(tr("Terminez l’opération en cours avant de changer la sélection."))
         keys = tuple(dict.fromkeys(object_ids))
         if any(key not in self.active_document.objects for key in keys):
-            raise ValueError("Objet sélectionné absent du document.")
+            raise ValueError(tr("Objet sélectionné absent du document."))
         if self._selection_setter is not None:
             self._selection_setter(keys)
         else:
@@ -169,8 +170,8 @@ class ApplicationServices(QObject):
 
     def report_problem(self, text):
         """Publish a problem to existing message observers and the visible error UI."""
-        self.message.emit(text)
-        self.problem.emit(text)
+        self.message.emit(tr(text))
+        self.problem.emit(tr(text))
 
 
 @dataclass
@@ -193,7 +194,7 @@ class DocumentReservation:
     @contextmanager
     def transaction(self, title):
         if self._closed:
-            raise ValueError("Réservation fermée.")
+            raise ValueError(tr("Réservation fermée."))
         with self.document.history.commit_reserved(self, title):
             yield self.document
 
@@ -218,7 +219,7 @@ class PluginContext:
         from .core.object_types import identifier
         identifier(key)
         if self._closed or (kind, key) in self._keys:
-            raise ValueError("Contribution fermée ou déjà déclarée.")
+            raise ValueError(tr("Contribution fermée ou déjà déclarée."))
         self._keys.add((kind, key))
         return f"{self.owner}.{key}"
 
@@ -226,11 +227,11 @@ class PluginContext:
                         requires_document=True, enabled_when=None, icon=None, from_sketch=False):
         command_id = self._key("action", key)
         if not label or (callback is not None and not callable(callback)) or (enabled_when is not None and not callable(enabled_when)):
-            raise ValueError("Contrat d’action invalide.")
+            raise ValueError(tr("Contrat d’action invalide."))
         if mutates and not requires_document:
-            raise ValueError("Une action mutante exige un document.")
+            raise ValueError(tr("Une action mutante exige un document."))
         if from_sketch and (mutates or not requires_document):
-            raise ValueError("Une transition d’esquisse doit lancer un outil documentaire sans mutation directe.")
+            raise ValueError(tr("Une transition d’esquisse doit lancer un outil documentaire sans mutation directe."))
 
         def invoke():
             state = self._actions[key]
@@ -284,7 +285,7 @@ class PluginContext:
         """Own a named read API and remove it on failed activation or unload."""
         name = self._key("service",key)
         if provider is None or name in self.services._providers:
-            raise ValueError("Service absent ou déjà enregistré.")
+            raise ValueError(tr("Service absent ou déjà enregistré."))
         self.services._providers[name] = self.owner,provider
         def cleanup():
             current = self.services._providers.get(name)
@@ -300,21 +301,21 @@ class PluginContext:
     def show_panel(self, key):
         """Reveal an owned panel without reaching into the application window."""
         if self._closed:
-            raise ValueError("Contexte fermé.")
+            raise ValueError(tr("Contexte fermé."))
         self._host.show_panel(self._panels[key])
 
     def register_type(self, codec: ObjectCodec):
         if self._closed:
-            raise ValueError("Contexte fermé.")
+            raise ValueError(tr("Contexte fermé."))
         self._types.register(self.owner, codec)
         self._cleanup.append(lambda: self._types.unregister(codec.type_id, self.owner))
 
     def register_presentation(self, object_class, factory, *, label, icon, edit_action=None):
         """Own a derived native presenter and optional primary tree action."""
         if self._closed:
-            raise ValueError("Contexte fermé.")
+            raise ValueError(tr("Contexte fermé."))
         if object_class not in self._types.owned_classes(self.owner):
-            raise ValueError("Une présentation doit appartenir à un type enregistré par ce plugin.")
+            raise ValueError(tr("Une présentation doit appartenir à un type enregistré par ce plugin."))
         command_id = self._actions[edit_action].action.objectName() if edit_action is not None else None
         self._host.action_icon(icon)  # Validate assets before emitting UI changes.
         registry = self._host.presentations
@@ -323,7 +324,7 @@ class PluginContext:
 
     def start_edit(self, editor: EditSession, *, new_object=None):
         if self._closed or self.services._tools is None:
-            raise RuntimeError("L’hôte d’édition n’est pas disponible.")
+            raise RuntimeError(tr("L’hôte d’édition n’est pas disponible."))
         return self.services._tools.start_edit(self.owner, editor, new_object=new_object)
 
     def finish_edit(self):
@@ -339,9 +340,9 @@ class PluginContext:
     def start_tool(self, tool: ToolSession):
         """Start an owned, exclusive session; use a non-mutating launch action."""
         if self._closed:
-            raise ValueError("Contexte fermé.")
+            raise ValueError(tr("Contexte fermé."))
         if self.services._tools is None:
-            raise RuntimeError("Les sessions interactives ne sont pas disponibles dans cet hôte.")
+            raise RuntimeError(tr("Les sessions interactives ne sont pas disponibles dans cet hôte."))
         return self.services._tools.start(self.owner, tool)
 
     def start_tool_from_sketch(self, factory):
@@ -351,14 +352,14 @@ class PluginContext:
 
     def connect(self, signal, slot):
         if self._closed:
-            raise ValueError("Contexte fermé.")
+            raise ValueError(tr("Contexte fermé."))
         signal.connect(slot)
         self._cleanup.append(lambda: signal.disconnect(slot))
 
     def reserve_document(self):
         """Reserve the active document; close after success, failure or cancellation."""
         if self._closed or not self.services.editable:
-            raise RuntimeError("Terminez l’opération documentaire en cours.")
+            raise RuntimeError(tr("Terminez l’opération documentaire en cours."))
         reservation = DocumentReservation(self)
         self._reservations.add(reservation)
         return reservation

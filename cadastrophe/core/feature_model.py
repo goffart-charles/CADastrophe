@@ -1,4 +1,5 @@
 """Immutable construction recipes. No Qt, native geometry or plugin imports."""
+from cadastrophe.i18n import tr
 from dataclasses import dataclass, field
 from enum import Enum
 from math import isfinite
@@ -7,7 +8,7 @@ from uuid import UUID
 
 def uuid(value):
     if type(value) is not str or str(UUID(value)) != value:
-        raise ValueError("Une référence UUID canonique est requise.")
+        raise ValueError(tr("Une référence UUID canonique est requise."))
     return value
 
 
@@ -39,22 +40,22 @@ class EdgeParameters:
         from .topology_refs import TopologyReference
         if (type(self.references) is not tuple or (self.references and len(self.references) != len(self.edges))
                 or any(not isinstance(r, TopologyReference) or r.kind != "Edge" for r in self.references)):
-            raise ValueError("Références persistantes d’arêtes invalides.")
+            raise ValueError(tr("Références persistantes d’arêtes invalides."))
         if (type(self.edges) is not tuple or not self.edges or len(self.edges) > 512
                 or any(type(e) is not tuple for e in self.edges)
                 or len(set(self.edges)) != len(self.edges)):
-            raise ValueError("Sélectionnez des arêtes distinctes d’un même corps.")
+            raise ValueError(tr("Sélectionnez des arêtes distinctes d’un même corps."))
         for edge in self.edges:
             if type(edge) is not tuple or len(edge) != 10 or any(type(v) not in (int, float) or not isfinite(v) for v in edge):
-                raise ValueError("Référence géométrique d’arête invalide.")
+                raise ValueError(tr("Référence géométrique d’arête invalide."))
         if any(type(v) not in (int, float) or not isfinite(v) or v <= 0 for v in (self.size, self.size2)):
-            raise ValueError("Les distances et rayons doivent être positifs et finis.")
+            raise ValueError(tr("Les distances et rayons doivent être positifs et finis."))
         if type(self.mode) is not str or self.mode not in {"symmetric", "two_distances", "distance_angle", "variable"}:
-            raise ValueError("Méthode de congé/chanfrein inconnue.")
+            raise ValueError(tr("Méthode de congé/chanfrein inconnue."))
         if type(self.angle) not in (int, float) or not isfinite(self.angle) or not 0 < self.angle < 90:
-            raise ValueError("L’angle doit être compris entre 0° et 90°.")
+            raise ValueError(tr("L’angle doit être compris entre 0° et 90°."))
         if type(self.tangent) is not bool or type(self.flip) is not bool:
-            raise ValueError("Options de propagation/direction invalides.")
+            raise ValueError(tr("Options de propagation/direction invalides."))
 
 
 @dataclass(frozen=True)
@@ -82,7 +83,7 @@ class SketchInput:
         if (type(self.supports) is not tuple or
                 any(not isinstance(ref, BodyStateRef) for ref in self.supports) or
                 len({ref.body_id for ref in self.supports}) != len(self.supports)):
-            raise ValueError("Les états de support doivent être explicites et uniques par corps.")
+            raise ValueError(tr("Les états de support doivent être explicites et uniques par corps."))
 
 
 @dataclass(frozen=True)
@@ -99,26 +100,26 @@ class ExtrusionParameters:
 
     def __post_init__(self):
         if type(self.start_offset) not in (int, float) or not isfinite(self.start_offset):
-            raise ValueError("Le décalage du départ doit être une longueur finie.")
+            raise ValueError(tr("Le décalage du départ doit être une longueur finie."))
         if self.end_condition not in ("blind", "through_all"):
-            raise ValueError("Condition de fin inconnue.")
+            raise ValueError(tr("Condition de fin inconnue."))
         if self.end_condition == "blind":
             if type(self.depth) not in (int, float) or not isfinite(self.depth) or self.depth <= 0:
-                raise ValueError("La profondeur doit être positive et finie, en mm.")
+                raise ValueError(tr("La profondeur doit être positive et finie, en mm."))
         elif self.depth is not None:
-            raise ValueError("À travers tout ne stocke pas de profondeur de substitution.")
+            raise ValueError(tr("À travers tout ne stocke pas de profondeur de substitution."))
         if self.opposite_condition not in (None, "blind", "through_all"):
-            raise ValueError("Condition de fin inconnue pour la direction opposée.")
+            raise ValueError(tr("Condition de fin inconnue pour la direction opposée."))
         if self.opposite_condition == "blind":
             if (type(self.opposite_depth) not in (int, float) or not isfinite(self.opposite_depth)
                     or self.opposite_depth <= 0):
-                raise ValueError("La profondeur opposée doit être positive et finie, en mm.")
+                raise ValueError(tr("La profondeur opposée doit être positive et finie, en mm."))
         elif self.opposite_depth is not None:
-            raise ValueError("Une profondeur opposée exige une direction opposée borgne.")
+            raise ValueError(tr("Une profondeur opposée exige une direction opposée borgne."))
         if type(self.reversed) is not bool or type(self.merge_result) is not bool:
-            raise ValueError("Les options de direction et de fusion doivent être booléennes.")
+            raise ValueError(tr("Les options de direction et de fusion doivent être booléennes."))
         if type(self.contours) is not tuple or len(set(self.contours)) != len(self.contours):
-            raise ValueError("Sélection de contours invalide.")
+            raise ValueError(tr("Sélection de contours invalide."))
         for key in self.contours:
             uuid(key)
 
@@ -146,13 +147,13 @@ class ReferenceSlot:
         uuid(self.owner_id)
         uuid(self.target_id)
         if type(self.path) is not str or not self.path:
-            raise ValueError("Emplacement de référence invalide.")
+            raise ValueError(tr("Emplacement de référence invalide."))
         if self.state is not None and (not isinstance(self.state, BodyStateRef) or self.state.body_id != self.target_id):
-            raise ValueError("État producteur de référence incompatible.")
+            raise ValueError(tr("État producteur de référence incompatible."))
         if self.topology is not None and not isinstance(self.topology, TopologyReference):
-            raise ValueError("Une référence topologique persistante est requise.")
+            raise ValueError(tr("Une référence topologique persistante est requise."))
         if type(self.entity_ids) is not tuple:
-            raise ValueError("Identifiants d'entités invalides.")
+            raise ValueError(tr("Identifiants d'entités invalides."))
         for key in self.entity_ids:
             uuid(key)
 
@@ -169,13 +170,13 @@ class EvaluationDiagnostic:
     def __post_init__(self):
         uuid(self.feature_id)
         if type(self.code) is not str or not self.code or type(self.message) is not str:
-            raise ValueError("Diagnostic de construction invalide.")
+            raise ValueError(tr("Diagnostic de construction invalide."))
         if type(self.root_ids) is not tuple or len(set(self.root_ids)) != len(self.root_ids):
-            raise ValueError("Causes de construction invalides.")
+            raise ValueError(tr("Causes de construction invalides."))
         for key in self.root_ids:
             uuid(key)
         if self.reference is not None and not isinstance(self.reference, ReferenceSlot):
-            raise ValueError("Emplacement de diagnostic invalide.")
+            raise ValueError(tr("Emplacement de diagnostic invalide."))
 
 
 class InactiveReferenceError(ValueError):
@@ -189,7 +190,7 @@ class ReferenceResolutionError(ValueError):
     """Resolvers can attach the exact broken recipe location without Qt."""
     def __init__(self, message, reference):
         if not isinstance(reference, ReferenceSlot):
-            raise ValueError("Emplacement de référence invalide.")
+            raise ValueError(tr("Emplacement de référence invalide."))
         super().__init__(message)
         self.reference = reference
 
@@ -207,14 +208,14 @@ class EvaluationResult:
 
     def __post_init__(self):
         if not isinstance(self.status, ResultStatus):
-            raise ValueError("État de calcul invalide.")
+            raise ValueError(tr("État de calcul invalide."))
         if type(self.message) is not str:
-            raise ValueError("Le diagnostic doit être un texte.")
+            raise ValueError(tr("Le diagnostic doit être un texte."))
         if self.feature_id is not None:
             uuid(self.feature_id)
         if (self.status is ResultStatus.READY) != (self.shape is not None):
-            raise ValueError("Seul un résultat disponible possède une forme courante.")
+            raise ValueError(tr("Seul un résultat disponible possède une forme courante."))
         if type(self.diagnostics) is not tuple or any(not isinstance(d, EvaluationDiagnostic) for d in self.diagnostics):
-            raise ValueError("Diagnostics de résultat invalides.")
+            raise ValueError(tr("Diagnostics de résultat invalides."))
         if self.status is ResultStatus.READY and self.diagnostics:
-            raise ValueError("Un résultat valide ne porte pas de diagnostic d'échec.")
+            raise ValueError(tr("Un résultat valide ne porte pas de diagnostic d'échec."))

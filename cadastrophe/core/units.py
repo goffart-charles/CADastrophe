@@ -1,4 +1,5 @@
 """Length display conversions only: geometry always stays in millimetres."""
+from cadastrophe.i18n import tr
 from dataclasses import dataclass
 from math import ceil, log10
 
@@ -12,7 +13,7 @@ class DisplayUnits:
 
     def __post_init__(self):
         if self.unit not in MM_PER_UNIT or type(self.decimals) is not int or not 0 <= self.decimals <= 6:
-            raise ValueError("Unité ou précision d’affichage invalide.")
+            raise ValueError(tr("Unité ou précision d’affichage invalide."))
 
     def to_display(self, millimetres):
         return millimetres / MM_PER_UNIT[self.unit]

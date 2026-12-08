@@ -1,4 +1,5 @@
 """Parametric datum records in the ordinary document and undo history."""
+from cadastrophe.i18n import tr
 from dataclasses import dataclass, field
 
 from ..document import SceneObject, ObjectType
@@ -13,7 +14,7 @@ class DatumPlaneObject(SceneObject):
     def __post_init__(self):
         super().__post_init__()
         if self.kind is not ObjectType.REFERENCE_PLANE or not isinstance(self.parameters, PlaneParameters):
-            raise ValueError("Un plan paramétrique exige un repère et une définition de plan.")
+            raise ValueError(tr("Un plan paramétrique exige un repère et une définition de plan."))
 
     @property
     def geometry_references(self):

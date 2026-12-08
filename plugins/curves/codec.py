@@ -1,4 +1,5 @@
 """Store curve recipes; native edges are always reconstructed."""
+from cadastrophe.plugin_api import tr
 from dataclasses import asdict, fields
 
 from cadastrophe.plugin_api import ObjectCodec, SceneObject, CurveObject, CurveParameters
@@ -14,13 +15,13 @@ def encode(obj):
 
 def decode(base, data):
     if type(data) is not dict or set(data) != {item.name for item in fields(CurveParameters)}:
-        raise ValueError('Recette de courbe incomplète ou inconnue.')
+        raise ValueError(tr('Recette de courbe incomplète ou inconnue.'))
     if type(data['points']) is not list or len(data['points']) > 256:
-        raise ValueError('Liste de points invalide.')
+        raise ValueError(tr('Liste de points invalide.'))
     points = []
     for point in data['points']:
         if type(point) is not list or len(point) != 3:
-            raise ValueError('Chaque point doit posséder trois coordonnées.')
+            raise ValueError(tr('Chaque point doit posséder trois coordonnées.'))
         points.append(Vec3(*point))
     parameters = CurveParameters(**dict(data, points=tuple(points)))
     return CurveObject(**{item.name: getattr(base, item.name) for item in fields(SceneObject)}, parameters=parameters)
@@ -30,7 +31,7 @@ def validate(obj, objects):
     if obj.parameters.plane_id is not None:
         plane = objects.get(obj.parameters.plane_id)
         if plane is None or plane.plane is None:
-            raise ValueError('Le plan de départ de la courbe est absent ou incompatible.')
+            raise ValueError(tr('Le plan de départ de la courbe est absent ou incompatible.'))
 
 
 CODEC = ObjectCodec('cadastrophe.curves.curve', CurveObject, 1, encode, decode,

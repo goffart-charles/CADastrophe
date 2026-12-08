@@ -1,6 +1,7 @@
 """Reusable Qt native surface. OCCT owns drawing; Qt schedules invalidation."""
 from __future__ import annotations
 
+from cadastrophe.i18n import tr
 import logging
 from PySide6.QtCore import Qt, QRect, Signal, QEvent, QTimer, QElapsedTimer
 from PySide6.QtWidgets import QWidget, QRubberBand, QApplication
@@ -192,7 +193,7 @@ class CadViewport(QWidget):
 
     def load_document(self, document):
         if self.document.history.blocked or document.history.blocked:
-            raise HistoryBusyError("Terminez la transaction avant de changer de document.")
+            raise HistoryBusyError(tr("Terminez la transaction avant de changer de document."))
         if self.document_load_guard is not None:
             self.document_load_guard(document)
         self.exit_plane()
@@ -314,7 +315,7 @@ class CadViewport(QWidget):
     def begin_plane_edit(self, object_id, plane):
         """Temporary native camera/selection context, not an undo transaction."""
         if self.editing_id is not None or self._edit_snapshot is not None:
-            raise RuntimeError("Un contexte d’édition est déjà actif.")
+            raise RuntimeError(tr("Un contexte d’édition est déjà actif."))
         self.cancel_gesture()
         self._edit_snapshot = dict(camera=Graphic3d_Camera(self.view.Camera()),
                                    navigation=self.camera.capture_navigation(), plane=self.workplane,

@@ -1,4 +1,5 @@
 """Face collection, neutral reference and historical draft editing."""
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QFormLayout, QLabel, QCheckBox, QDoubleSpinBox
@@ -17,7 +18,7 @@ from .reference_picker import ReferencePicker
 class DraftSession(RecipePreview):
     def __init__(self, services, extrusions, feature=None):
         self.initialize(services, extrusions, feature)
-        self.title = "Modifier "+feature.name if feature else "Dépouille"
+        self.title = tr("Modifier {0}", feature.name) if feature else "Dépouille"
         self.body_id = feature.body_id if feature else None
         self.face_references = feature.parameters.faces if feature else ()
         self.commit_error = ""
@@ -26,7 +27,7 @@ class DraftSession(RecipePreview):
                 if item.topology == "Face" and item.shape is not None:
                     try:
                         if self.document.objects[item.object_id].revision != item.revision:
-                            raise ValueError("La face sélectionnée a changé ; sélectionnez-la à nouveau.")
+                            raise ValueError(tr("La face sélectionnée a changé ; sélectionnez-la à nouveau."))
                         self.add_face(item.object_id, item.shape)
                     except ValueError as exc:
                         self._pick_error = str(exc)
@@ -40,10 +41,10 @@ class DraftSession(RecipePreview):
 
     def source_state(self):
         if self.body_id is None:
-            raise ValueError("Sélectionnez les faces à dépouiller dans la vue 3D.")
+            raise ValueError(tr("Sélectionnez les faces à dépouiller dans la vue 3D."))
         state = result_at(self.document, self.source_ref())
         if state.status is not ResultStatus.READY:
-            raise ValueError("Le corps source doit être recalculé avant de créer ou modifier la dépouille.")
+            raise ValueError(tr("Le corps source doit être recalculé avant de créer ou modifier la dépouille."))
         return state
 
     def pick_shape(self, object_id):
@@ -56,7 +57,7 @@ class DraftSession(RecipePreview):
             return capture_reference(self.document, item)
         body = self.document.objects[self.body_id]
         if item.revision != body.revision:
-            raise ValueError("La sélection géométrique est périmée.")
+            raise ValueError(tr("La sélection géométrique est périmée."))
         state = self.source_state()
         try:
             topology = capture(state.shape, item.shape, item.topology, state.topology or static_topology(state.shape))
@@ -79,10 +80,10 @@ class DraftSession(RecipePreview):
     def add_face(self, body_id, face):
         body = self.document.objects.get(body_id)
         if body is None or body.kind is not ObjectType.BODY:
-            raise ValueError("Choisissez les faces d’un corps solide.")
+            raise ValueError(tr("Choisissez les faces d’un corps solide."))
         adopted(body)
         if self.body_id is not None and self.body_id != body_id and (self.feature or self.face_references):
-            raise ValueError("Les faces à dépouiller doivent appartenir au même corps.")
+            raise ValueError(tr("Les faces à dépouiller doivent appartenir au même corps."))
         previous = self.body_id
         self.body_id = body_id
         try:
@@ -126,10 +127,10 @@ class DraftSession(RecipePreview):
         self.editor.setObjectName("draftFeatureEditor")
         layout, form = QVBoxLayout(self.editor), QFormLayout()
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
-        self.faces = SelectionField("Cliquer sur les faces à dépouiller dans la vue")
+        self.faces = SelectionField(tr("Cliquer sur les faces à dépouiller dans la vue"))
         self.faces.activated.connect(self.activate_faces)
         self.faces.cleared.connect(self.clear_faces)
-        form.addRow("Faces à dépouiller", self.faces)
+        form.addRow(tr("Faces à dépouiller"), self.faces)
         p = self.feature.parameters if self.feature else None
         xy = next((o for o in self.document.objects.values() if o.plane is not None and o.plane.name == "XY"), None)
         initial = p.neutral if p else GeometryReference("plane", xy.id) if xy else None
@@ -137,7 +138,7 @@ class DraftSession(RecipePreview):
         self.neutral.setObjectName("draftNeutral")
         self.direction = ReferencePicker(self, "axis", p.direction if p else GeometryReference("axis", values=(0, 0, 0, 0, 0, 1)), collected=True)
         self.direction.setObjectName("draftDirection")
-        form.addRow("Plan neutre", self.neutral)
+        form.addRow(tr("Plan neutre"), self.neutral)
         form.addRow("Direction", self.direction)
         from cadastrophe.plugin_api import EquationSpinBox
         self.angle = EquationSpinBox()
@@ -147,13 +148,13 @@ class DraftSession(RecipePreview):
         self.angle.setSuffix("°")
         self.angle.setValue(p.angle if p else 3.)
         form.addRow("Angle", self.angle)
-        self.reverse = QCheckBox("Inverser l’angle")
+        self.reverse = QCheckBox(tr("Inverser l’angle"))
         self.reverse.setChecked(p.reversed if p else False)
         form.addRow(self.reverse)
         layout.addLayout(form)
-        hint = QLabel("Les intersections avec le plan neutre sont conservées. "
+        hint = QLabel(tr("Les intersections avec le plan neutre sont conservées. "
                       "L’inversion change le côté d’inclinaison ; l’aperçu montre la matière conservée. "
-                      "Les faces tangentes compatibles sont propagées. Échap annule.")
+                      "Les faces tangentes compatibles sont propagées. Échap annule."))
         hint.setWordWrap(True)
         layout.addWidget(hint)
         layout.addStretch()
@@ -209,9 +210,9 @@ class DraftSession(RecipePreview):
         self.check_snapshot()
         try:
             if self.active_reference is not None:
-                raise ValueError("Choisissez la référence dans la vue ou les options du champ.")
+                raise ValueError(tr("Choisissez la référence dans la vue ou les options du champ."))
             if not self.angle.hasAcceptableInput():
-                raise ValueError("Saisissez un angle valide.")
+                raise ValueError(tr("Saisissez un angle valide."))
             self.angle.interpretText()
             params = DraftParameters(self.face_references, self.neutral.reference(), self.direction.reference(),
                                      self.angle.value(), self.reverse.isChecked())

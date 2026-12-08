@@ -1,4 +1,5 @@
 """Checked additive boolean, independent of documents, Qt and rendering."""
+from cadastrophe.i18n import tr
 from dataclasses import dataclass
 from math import isfinite, ulp
 
@@ -15,12 +16,12 @@ class BossResult:
 
     def __post_init__(self):
         if type(self.success) is not bool or self.success != (self.shape is not None):
-            raise ValueError("Seule une fusion validée peut porter une forme.")
+            raise ValueError(tr("Seule une fusion validée peut porter une forme."))
         if self.success:
             if self.diagnostics or not _positive_finite(self.volume):
-                raise ValueError("Résultat de fusion incomplet.")
+                raise ValueError(tr("Résultat de fusion incomplet."))
         elif not self.diagnostics or self.volume is not None:
-            raise ValueError("Un échec exige un diagnostic sans résultat partiel.")
+            raise ValueError(tr("Un échec exige un diagnostic sans résultat partiel."))
 
     @property
     def message(self):
@@ -39,7 +40,7 @@ def fuse_boss(base, prism, *, tolerance=1e-7, base_faces=None, trace=None, allow
     explicitly allowed. No automatic switch to new-body mode.
     """
     if not _positive_finite(tolerance):
-        return _failure("invalid_tolerance", "La tolérance doit être positive et finie en mm.")
+        return _failure("invalid_tolerance", tr("La tolérance doit être positive et finie en mm."))
     from OCC.Core.BRep import BRep_Tool
     from OCC.Core.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Fuse
     from OCC.Core.BRepCheck import BRepCheck_Analyzer
@@ -77,7 +78,7 @@ def fuse_boss(base, prism, *, tolerance=1e-7, base_faces=None, trace=None, allow
         builder.SetNonDestructive(True)
         builder.Build()
         if not builder.IsDone() or builder.Shape().IsNull():
-            raise ValueError("La fusion n’a pas produit de résultat valide.")
+            raise ValueError(tr("La fusion n’a pas produit de résultat valide."))
         return builder
 
     try:
@@ -85,13 +86,13 @@ def fuse_boss(base, prism, *, tolerance=1e-7, base_faces=None, trace=None, allow
             from .operation_effects import checked_solids
             checked_solids(base)
         if (not allow_disconnected and not valid(base)) or not valid(prism):
-            return _failure("invalid_input", "La fusion exige deux solides fermés et valides.")
+            return _failure("invalid_input", tr("La fusion exige deux solides fermés et valides."))
         tolerance = max(float(tolerance), 1e-7,
                         *(BRep_Tool.Tolerance(topods.Vertex(v)) for s in (base, prism)
                           for v in items(s, TopAbs_VERTEX)))
         base_volume, tool_volume = volume(base), volume(prism)
         if any(not isfinite(v) or v <= tolerance**3 for v in (base_volume, tool_volume)):
-            return _failure("invalid_volume", "Un des solides possède un volume nul, inversé ou non fini.")
+            return _failure("invalid_volume", tr("Un des solides possède un volume nul, inversé ou non fini."))
         common = boolean(BRepAlgoAPI_Common).Shape()
         overlap = volume(common)
         builder = boolean(BRepAlgoAPI_Fuse)
@@ -100,13 +101,13 @@ def fuse_boss(base, prism, *, tolerance=1e-7, base_faces=None, trace=None, allow
         # OCCT commonly returns a compound containing the single fused solid.
         # Reject stray faces/edges/vertices rather than hiding them on extraction.
         if not allow_disconnected and len(solids) != 1:
-            return _failure("disconnected", "La fusion ne forme pas un seul solide. Décochez « Fusionner le résultat » pour autoriser plusieurs solides, ou rapprochez les occurrences.")
+            return _failure("disconnected", tr("La fusion ne forme pas un seul solide. Décochez « Fusionner le résultat » pour autoriser plusieurs solides, ou rapprochez les occurrences."))
         if not solids or any(len(items(result, kind)) != sum(len(items(s, kind)) for s in solids)
                                    for kind in (TopAbs_SHELL, TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX)):
-            return _failure("invalid_solid", "La fusion produit des composants parasites ou des contacts par une arête ou un sommet ; modifiez le profil ou l’espacement.")
+            return _failure("invalid_solid", tr("La fusion produit des composants parasites ou des contacts par une arête ou un sommet ; modifiez le profil ou l’espacement."))
         solid = topods.Solid(solids[0]) if len(solids) == 1 else result
         if not all(valid(s) for s in solids):
-            return _failure("non_manifold", "Le contact produit une géométrie non manifold (arête ou sommet seul). Choisissez Nouveau corps ou modifiez le profil.")
+            return _failure("non_manifold", tr("Le contact produit une géométrie non manifold (arête ou sommet seul). Choisissez Nouveau corps ou modifiez le profil."))
         if allow_disconnected:
             checked_solids(solid)
         actual = volume(solid)
@@ -116,9 +117,9 @@ def fuse_boss(base, prism, *, tolerance=1e-7, base_faces=None, trace=None, allow
         accuracy = max(abs(expected)*1e-8, 64*ulp(expected), tolerance**3)
         if (not isfinite(overlap) or overlap < -accuracy or not isfinite(actual)
                 or abs(actual-expected) > accuracy):
-            return _failure("volume_mismatch", "Le volume de la fusion est incohérent ; opération refusée.")
+            return _failure("volume_mismatch", tr("Le volume de la fusion est incohérent ; opération refusée."))
         if actual-base_volume <= max(tolerance**3, 64*ulp(base_volume)):
-            return _failure("no_added_material", "Aucune matière ajoutée au corps cible. Inversez la direction ou choisissez Nouveau corps.")
+            return _failure("no_added_material", tr("Aucune matière ajoutée au corps cible. Inversez la direction ou choisissez Nouveau corps."))
         originals = items(base, TopAbs_FACE) if base_faces is None else base_faces
         preserved = []
         final_faces = items(solid, TopAbs_FACE)

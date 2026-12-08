@@ -1,4 +1,5 @@
 """Equation bindings onto existing recipe fields and sketch driving constraints."""
+from cadastrophe.i18n import tr
 from dataclasses import dataclass, replace
 from math import isclose
 
@@ -59,13 +60,13 @@ def dimensions(objects):
 def graph(objects, variables):
     from .expressions import Variable
     if any(not isinstance(v, Variable) for v in variables):
-        raise ExpressionError("Une liste de variables est requise.")
+        raise ExpressionError(tr("Une liste de variables est requise."))
     dims = dimensions(objects)
     aliases = {}
     for variable in variables:
         aliases.setdefault(variable.name, []).append(variable.id)
     if len({v.name for v in variables}) != len(variables) or len({v.id for v in variables}) != len(variables):
-        raise ExpressionError("Nom ou identifiant de variable dupliqué.")
+        raise ExpressionError(tr("Nom ou identifiant de variable dupliqué."))
     for dim in dims:
         aliases.setdefault(dim.label, []).append(dim.id)
         aliases.setdefault(dim.id, []).append(dim.id)
@@ -87,9 +88,9 @@ def graph(objects, variables):
         for exp in obj.expressions:
             key = obj.id + ":" + exp.target
             if key not in available:
-                raise ExpressionError(f"Dimension absente ou inactive : {obj.name} / {exp.target}.")
+                raise ExpressionError(tr('Dimension absente ou inactive : {0} / {1}.', obj.name, exp.target))
             if key in formulas:
-                raise ExpressionError("Plusieurs équations pilotent la même dimension.")
+                raise ExpressionError(tr("Plusieurs équations pilotent la même dimension."))
             exp = bind(exp, aliases)
             formulas[key] = exp
             bound.append(exp)
@@ -108,7 +109,7 @@ def prepare(objects, variables):
         value = values[dim.id]
         if dim.integer:
             if not float(value).is_integer():
-                raise ExpressionError(f"{dim.label} exige un entier.")
+                raise ExpressionError(tr('{0} exige un entier.', dim.label))
             value = int(value)
         if value != dim.value:
             edits.setdefault(dim.owner, {})[dim.key] = value
@@ -129,7 +130,7 @@ def prepare(objects, variables):
     driven = {n.id for n in nodes if n.expression is not None}
     for dim in final_dims:
         if dim.id in driven and not isclose(dim.value, final_values[dim.id], rel_tol=1e-10, abs_tol=1e-9):
-            raise ExpressionError(f"Résolution incompatible avec l’équation de {dim.label}.")
+            raise ExpressionError(tr('Résolution incompatible avec l’équation de {0}.', dim.label))
     return objects, variables, final_values
 
 

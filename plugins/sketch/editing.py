@@ -1,4 +1,5 @@
 """Pure E4 transformations. UUIDs/types survive edits; no implicit constraints."""
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 from math import atan2, hypot, pi
 
@@ -55,11 +56,11 @@ def moved_handle(entity, part: str, point: Vec2):
         if type(entity) is Arc and part in ("start", "end"):
             angle = atan2(point.v - entity.center.v, point.u - entity.center.u)
             if hypot(point.u - entity.center.u, point.v - entity.center.v) <= 1e-9:
-                raise ValueError("La direction de la poignée doit être distincte du centre.")
+                raise ValueError(tr("La direction de la poignée doit être distincte du centre."))
             first = angle if part == "start" else entity.start_angle
             last = entity.start_angle + entity.sweep if part == "start" else angle
             sweep = ((last - first) % (2*pi) if entity.sweep > 0 else -((first - last) % (2*pi)))
             if min(abs(sweep), 2*pi - abs(sweep)) <= 1e-9:
-                raise ValueError("Un arc ne peut pas être nul ou constituer un cercle complet.")
+                raise ValueError(tr("Un arc ne peut pas être nul ou constituer un cercle complet."))
             return replace(entity, start_angle=first, sweep=sweep)
-    raise ValueError("Poignée incompatible avec cette entité.")
+    raise ValueError(tr("Poignée incompatible avec cette entité."))

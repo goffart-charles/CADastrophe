@@ -4,6 +4,7 @@ No AIS, Qt widgets, pickle, extraction of archive paths, or scene regeneration.
 """
 from __future__ import annotations
 
+from cadastrophe.i18n import tr
 from hashlib import sha256
 import json
 from math import isfinite
@@ -66,25 +67,25 @@ def _path_digest(path):
 
 def _fields(value, expected, label):
     if not isinstance(value, dict) or set(value) != set(expected.split()):
-        raise DocumentFileError(f"{label} : champs manquants ou inconnus.")
+        raise DocumentFileError(tr('{0} : champs manquants ou inconnus.', label))
 
 
 def _text(value, label):
     if not isinstance(value, str) or not value.strip():
-        raise DocumentFileError(f"{label} : texte vide ou invalide.")
+        raise DocumentFileError(tr('{0} : texte vide ou invalide.', label))
     return value
 
 
 def _uuid(value):
     if not isinstance(value, str) or str(UUID(value)) != value:
-        raise DocumentFileError("Identifiant UUID invalide ou non canonique.")
+        raise DocumentFileError(tr("Identifiant UUID invalide ou non canonique."))
     return value
 
 
 def _vector(value, label):
     if (not isinstance(value, (tuple, list)) or len(value) != 3 or
             any(type(item) not in (int, float) or not isfinite(item) for item in value)):
-        raise DocumentFileError(f"{label} : trois nombres finis sont requis.")
+        raise DocumentFileError(tr('{0} : trois nombres finis sont requis.', label))
     return tuple(value)
 
 
@@ -94,7 +95,7 @@ def _plane(value):
     _fields(value, "name origin u v", "Plan")
     origin, u, v = (Vec3(*_vector(value[key], f"Plan {key}")) for key in ("origin", "u", "v"))
     if abs(u.norm() - 1) > 1e-10 or abs(v.norm() - 1) > 1e-10:
-        raise DocumentFileError("Le repère du plan doit être orthonormal.")
+        raise DocumentFileError(tr("Le repère du plan doit être orthonormal."))
     return WorkPlane(_text(value["name"], "Nom du plan"), origin, u, v)
 
 
@@ -113,37 +114,37 @@ def _record(record, *, allow_extensions=False, appearance=False, logical=False, 
     _uuid(record["id"])
     _text(record["name"], "Nom d’objet")
     if type(record["visible"]) is not bool:
-        raise DocumentFileError("Visibilité d’objet invalide.")
+        raise DocumentFileError(tr("Visibilité d’objet invalide."))
     color = _vector(record["color"], "Couleur")
     if any(not 0 <= component <= 1 for component in color):
-        raise DocumentFileError("La couleur doit être comprise entre 0 et 1.")
+        raise DocumentFileError(tr("La couleur doit être comprise entre 0 et 1."))
     if appearance:
         value = record["transparency"]
         if type(value) not in (int, float) or not isfinite(value) or not 0 <= value <= 1:
-            raise DocumentFileError("Transparence d’objet invalide (nombre fini entre 0 et 1 attendu).")
+            raise DocumentFileError(tr("Transparence d’objet invalide (nombre fini entre 0 et 1 attendu)."))
     if type(record["revision"]) is not int or record["revision"] < 0:
-        raise DocumentFileError("Révision d’objet invalide.")
+        raise DocumentFileError(tr("Révision d’objet invalide."))
     try:
         kind = ObjectType(record["kind"])
     except (TypeError, ValueError) as exc:
-        raise DocumentFileError(f"Type d’objet non pris en charge : {record['kind']!r}.") from exc
+        raise DocumentFileError(tr('Type d’objet non pris en charge : {0}.', f"{record['kind']!r}")) from exc
     plane = _plane(record["plane"])
     material = decode_material(record.get('material'))
     if material is not None and kind is not ObjectType.BODY:
-        raise DocumentFileError('Seul un corps solide peut porter un matériau.')
+        raise DocumentFileError(tr('Seul un corps solide peut porter un matériau.'))
     if (kind is ObjectType.REFERENCE_PLANE) != (plane is not None):
-        raise DocumentFileError("Le type d’objet et son plan sont incohérents.")
+        raise DocumentFileError(tr("Le type d’objet et son plan sont incohérents."))
     brep = record["brep"]
     if "resources" in record:
         if type(record["resources"]) is not dict or "extension" not in record or len(record["resources"]) > 16:
-            raise DocumentFileError("Ressources natives invalides.")
+            raise DocumentFileError(tr("Ressources natives invalides."))
         for name, resource in record["resources"].items():
             if type(name) is not str or not name.isidentifier() or not name.isascii():
-                raise DocumentFileError("Nom de ressource native invalide.")
+                raise DocumentFileError(tr("Nom de ressource native invalide."))
             _brep_record(resource, f"resources/{record['id']}/{name}.brep")
     if kind is ObjectType.FEATURE:
         if not logical or brep is not None or "extension" not in record:
-            raise DocumentFileError("Un objet logique exige un codec et brep: null.")
+            raise DocumentFileError(tr("Un objet logique exige un codec et brep: null."))
         return kind, plane, color
     if resources and kind is ObjectType.BODY and brep is None and "extension" in record:
         return kind, plane, color
@@ -154,10 +155,10 @@ def _record(record, *, allow_extensions=False, appearance=False, logical=False, 
 def _brep_record(brep, path):
     _fields(brep, "path sha256", "B-Rep")
     if brep["path"] != path:
-        raise DocumentFileError("Chemin de B-Rep invalide.")
+        raise DocumentFileError(tr("Chemin de B-Rep invalide."))
     digest = brep["sha256"]
     if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
-        raise DocumentFileError("Empreinte de B-Rep invalide.")
+        raise DocumentFileError(tr("Empreinte de B-Rep invalide."))
 
 
 def _manifest(document, records, owners, directory):
@@ -177,26 +178,26 @@ def _unique_keys(pairs):
     result = {}
     for key, value in pairs:
         if key in result:
-            raise DocumentFileError(f"Clé JSON dupliquée : {key}.")
+            raise DocumentFileError(tr('Clé JSON dupliquée : {0}.', key))
         result[key] = value
     return result
 
 
 def _invalid_constant(value):
-    raise DocumentFileError(f"Constante JSON invalide : {value}.")
+    raise DocumentFileError(tr('Constante JSON invalide : {0}.', value))
 
 
 def _read_manifest(archive, registry):
     info = archive.getinfo("manifest.json")
     if info.file_size > MAX_MANIFEST:
-        raise DocumentFileError("Le manifeste dépasse la taille autorisée.")
+        raise DocumentFileError(tr("Le manifeste dépasse la taille autorisée."))
     data = json.loads(archive.read(info).decode("utf-8"), object_pairs_hook=_unique_keys,
                       parse_constant=_invalid_constant)
     if not isinstance(data, dict) or data.get("format") != FORMAT:
-        raise DocumentFileError("Ce fichier n’est pas un document CADastrophe.")
+        raise DocumentFileError(tr("Ce fichier n’est pas un document CADastrophe."))
     version = data.get("schema_version")
     if type(version) is not int:
-        raise DocumentFileError("Version de schéma absente ou invalide.")
+        raise DocumentFileError(tr("Version de schéma absente ou invalide."))
     if version not in (6, 7, 8, SCHEMA_VERSION):
         raise UnsupportedVersionError(f"Version de document non prise en charge : {version} (version requise : {SCHEMA_VERSION}).")
     _fields(data, "format schema_version required_plugins document objects", "Manifeste")
@@ -214,18 +215,18 @@ def _read_manifest(archive, registry):
     _uuid(metadata["id"])
     _text(metadata["name"], "Nom du document")
     if metadata["length_unit"] != "mm":
-        raise DocumentFileError("Unité interne non prise en charge (mm attendu).")
+        raise DocumentFileError(tr("Unité interne non prise en charge (mm attendu)."))
     if not isinstance(data["objects"], list) or len(data["objects"]) > MAX_OBJECTS:
-        raise DocumentFileError("Liste d’objets invalide ou trop volumineuse.")
+        raise DocumentFileError(tr("Liste d’objets invalide ou trop volumineuse."))
     for record in data['objects']:
         if not isinstance(record, dict):
-            raise DocumentFileError('Objet de document invalide.')
+            raise DocumentFileError(tr('Objet de document invalide.'))
         if version == 6:
             if 'material' in record:
-                raise DocumentFileError('Champ matériau inattendu dans un document de version 6.')
+                raise DocumentFileError(tr('Champ matériau inattendu dans un document de version 6.'))
             record['material'] = None
         elif 'material' not in record:
-            raise DocumentFileError('Champ matériau absent du document de version 7.')
+            raise DocumentFileError(tr('Champ matériau absent du document de version 7.'))
     data['schema_version'] = SCHEMA_VERSION
     return data
 
@@ -239,7 +240,7 @@ def load_document(path, *, registry=None, reconstruct=True) -> Document:
             entries = archive.infolist()
             if (len(entries) > MAX_OBJECTS * 17 + 1 or len({entry.filename for entry in entries}) != len(entries)
                     or sum(entry.file_size for entry in entries) > MAX_TOTAL):
-                raise DocumentFileError("Archive trop volumineuse ou contenant des entrées dupliquées.")
+                raise DocumentFileError(tr("Archive trop volumineuse ou contenant des entrées dupliquées."))
             file_digest = _stream_digest(archive.fp)
             data = _read_manifest(archive, registry)
             objects, ids, expected, owners = [], set(), {"manifest.json"}, set()
@@ -248,7 +249,7 @@ def load_document(path, *, registry=None, reconstruct=True) -> Document:
                                              appearance=True, logical=True,
                                              resources=True, equations=True)
                 if record["id"] in ids:
-                    raise DocumentFileError("Identifiant d’objet dupliqué.")
+                    raise DocumentFileError(tr("Identifiant d’objet dupliqué."))
                 ids.add(record["id"])
                 shape = None
                 def read_brep(descriptor, shape_kind):
@@ -256,10 +257,10 @@ def load_document(path, *, registry=None, reconstruct=True) -> Document:
                     expected.add(member)
                     info = archive.getinfo(member)
                     if info.file_size > MAX_SHAPE:
-                        raise DocumentFileError("Une forme dépasse la taille autorisée.")
+                        raise DocumentFileError(tr("Une forme dépasse la taille autorisée."))
                     payload = archive.read(info)
                     if sha256(payload).hexdigest() != descriptor["sha256"]:
-                        raise DocumentFileError("B-Rep corrompu : empreinte différente du manifeste.")
+                        raise DocumentFileError(tr("B-Rep corrompu : empreinte différente du manifeste."))
                     return decode_shape(payload, shape_kind)
                 if record["brep"] is not None:
                     shape = read_brep(record["brep"], kind)
@@ -270,7 +271,7 @@ def load_document(path, *, registry=None, reconstruct=True) -> Document:
                     from dataclasses import replace
                     from .expressions import read_expression
                     if type(record["expressions"]) is not list:
-                        raise DocumentFileError("Liste d’équations invalide.")
+                        raise DocumentFileError(tr("Liste d’équations invalide."))
                     obj = replace(obj, expressions=tuple(read_expression(e) for e in record["expressions"]))
                 if "extension" in record:
                     obj, owner = registry.decode(obj, record["extension"])
@@ -279,14 +280,14 @@ def load_document(path, *, registry=None, reconstruct=True) -> Document:
                                                        for name, descriptor in record.get("resources", {}).items()})
                 from .feature_objects import BodyObject
                 if kind is ObjectType.BODY and record["brep"] is None and not isinstance(obj, BodyObject):
-                    raise DocumentFileError("Seul un corps de construction peut omettre son résultat B-Rep.")
+                    raise DocumentFileError(tr("Seul un corps de construction peut omettre son résultat B-Rep."))
                 if isinstance(obj, BodyObject) and record["brep"] is not None:
-                    raise DocumentFileError("Le résultat dérivé d'un corps ne doit pas remplacer sa recette.")
+                    raise DocumentFileError(tr("Le résultat dérivé d'un corps ne doit pas remplacer sa recette."))
                 objects.append(obj)
             if owners != set(data["required_plugins"]):
-                raise DocumentFileError("La liste des plugins requis ne correspond pas aux types du document.")
+                raise DocumentFileError(tr("La liste des plugins requis ne correspond pas aux types du document."))
             if expected != {entry.filename for entry in entries}:
-                raise DocumentFileError("L’archive contient des données inconnues.")
+                raise DocumentFileError(tr("L’archive contient des données inconnues."))
             registry.validate_objects(objects)
             if _stream_digest(archive.fp) != file_digest:
                 raise DocumentConflictError("Le fichier a changé pendant sa lecture ; ouvrez-le à nouveau.")
@@ -294,7 +295,7 @@ def load_document(path, *, registry=None, reconstruct=True) -> Document:
         from .expressions import Variable, read_expression
         variables = data["document"]["variables"]
         if type(variables) is not list or len(variables) > MAX_OBJECTS:
-            raise DocumentFileError("Liste de variables invalide.")
+            raise DocumentFileError(tr("Liste de variables invalide."))
         for v in variables:
             _fields(v, "id name unit expression", "Variable")
         document._variables = tuple(Variable(v["name"], read_expression(v["expression"]), v["id"], v["unit"]) for v in variables)
@@ -323,7 +324,7 @@ def load_document(path, *, registry=None, reconstruct=True) -> Document:
     except DocumentFileError:
         raise
     except (OSError, ValueError, TypeError, KeyError, BadZipFile, RuntimeError, OverflowError, RecursionError, EOFError, ZlibError) as exc:
-        raise DocumentFileError(f"Lecture impossible : fichier incomplet, corrompu ou inaccessible ({exc}).") from exc
+        raise DocumentFileError(tr('Lecture impossible : fichier incomplet, corrompu ou inaccessible ({0}).', exc)) from exc
 
 
 def _protected_write(document, path, *, registry=None, mark_saved=False):
@@ -333,12 +334,12 @@ def _protected_write(document, path, *, registry=None, mark_saved=False):
     try:
         destination.parent.stat()
     except OSError as exc:
-        raise DocumentFileError(f"Le dossier d’enregistrement est inaccessible ({exc}).") from exc
+        raise DocumentFileError(tr('Le dossier d’enregistrement est inaccessible ({0}).', exc)) from exc
     lock = QLockFile(str(destination)+".lock")
     lock.setStaleLockTime(0)  # A live long save never becomes an expired lock.
     if not lock.tryLock(0):
         if lock.error() == QLockFile.LockError.PermissionError:
-            raise DocumentFileError("Le dossier d’enregistrement n’est pas accessible en écriture.") from PermissionError(
+            raise DocumentFileError(tr("Le dossier d’enregistrement n’est pas accessible en écriture.")) from PermissionError(
                 13, "Permission denied", str(destination))
         raise DocumentConflictError("Le projet est en cours d’enregistrement par une autre instance, "
                                     "ou son dossier n’est pas accessible. Réessayez ou enregistrez une copie.")
@@ -349,7 +350,7 @@ def _protected_write(document, path, *, registry=None, mark_saved=False):
                                         "Enregistrez une copie pour conserver vos modifications, puis rechargez le projet.")
         return _write_archive(document, destination, registry=registry, expected_digest=expected, mark_saved=mark_saved)
     except OSError as exc:
-        raise DocumentFileError(f"Enregistrement impossible ({exc}).") from exc
+        raise DocumentFileError(tr('Enregistrement impossible ({0}).', exc)) from exc
     finally:
         lock.unlock()
 
@@ -359,7 +360,7 @@ def _write_archive(document, destination, *, registry, expected_digest, mark_sav
     try:
         registry = registry if registry is not None else ObjectTypeRegistry()
         if len(document.objects) > MAX_OBJECTS:
-            raise DocumentFileError("Le document contient trop d’objets.")
+            raise DocumentFileError(tr("Le document contient trop d’objets."))
         registry.validate_objects(document.objects.values())
         with tempfile.NamedTemporaryFile(mode="w+b", prefix=f".{destination.name}.", suffix=".tmp",
                                          dir=destination.parent, delete=False) as stream:
@@ -372,7 +373,7 @@ def _write_archive(document, destination, *, registry, expected_digest, mark_sav
                     payload = b"" if obj.kind is ObjectType.FEATURE or derived else encode_shape(obj.shape, obj.kind)
                     total += len(payload)
                     if len(payload) > MAX_SHAPE or total > MAX_TOTAL:
-                        raise DocumentFileError("La géométrie dépasse la taille autorisée.")
+                        raise DocumentFileError(tr("La géométrie dépasse la taille autorisée."))
                     member = f"shapes/{obj.id}.brep"
                     record = dict(id=obj.id, kind=obj.kind.value, name=obj.name, visible=obj.visible,
                                   color=obj.color, revision=obj.revision, plane=_plane_record(obj.plane),
@@ -395,7 +396,7 @@ def _write_archive(document, destination, *, registry, expected_digest, mark_sav
                             resource = encode_shape(source, ObjectType.BODY)
                             total += len(resource)
                             if len(resource) > MAX_SHAPE or total > MAX_TOTAL:
-                                raise DocumentFileError("Les sources natives dépassent la taille autorisée.")
+                                raise DocumentFileError(tr("Les sources natives dépassent la taille autorisée."))
                             resource_path = f"resources/{obj.id}/{name}.brep"
                             record["resources"][name] = dict(path=resource_path, sha256=sha256(resource).hexdigest())
                             archive.writestr(resource_path, resource)
@@ -406,7 +407,7 @@ def _write_archive(document, destination, *, registry, expected_digest, mark_sav
                 payload = json.dumps(_manifest(document, records, owners, destination.parent), ensure_ascii=False, allow_nan=False,
                                      indent=2).encode("utf-8")
                 if len(payload) > MAX_MANIFEST or total + len(payload) > MAX_TOTAL:
-                    raise DocumentFileError("Le document dépasse la taille autorisée.")
+                    raise DocumentFileError(tr("Le document dépasse la taille autorisée."))
                 archive.writestr("manifest.json", payload)
             stream.flush()
             os.fsync(stream.fileno())
@@ -421,7 +422,7 @@ def _write_archive(document, destination, *, registry, expected_digest, mark_sav
     except DocumentFileError:
         raise
     except (OSError, ValueError, TypeError, RuntimeError, OverflowError) as exc:
-        raise DocumentFileError(f"Enregistrement impossible ({exc}).") from exc
+        raise DocumentFileError(tr('Enregistrement impossible ({0}).', exc)) from exc
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)

@@ -3,6 +3,7 @@ from PySide6.QtWidgets import QWidget, QVBoxLayout, QLabel
 from PySide6.QtCore import Qt
 
 from .icons import icon
+from ..i18n import tr
 
 
 class PluginUiHost:
@@ -60,11 +61,11 @@ class PluginUiHost:
         try:
             widget = factory(services, container)
             if not isinstance(widget, QWidget) or widget is container:
-                raise ValueError("La fabrique du panneau doit retourner un QWidget enfant.")
+                raise ValueError(tr("La fabrique du panneau doit retourner un QWidget enfant."))
             row.addWidget(widget)
             index = self.manager_pane.addTab(container, icon("properties"), "")
-            self.manager_pane.setTabToolTip(index, title)
-            self.manager_pane.tabBar().setAccessibleTabName(index, title)
+            self.manager_pane.setTabToolTip(index, tr(title))
+            self.manager_pane.tabBar().setAccessibleTabName(index, tr(title))
             if panel_id is not None:
                 self._panels[panel_id] = container
         except Exception:

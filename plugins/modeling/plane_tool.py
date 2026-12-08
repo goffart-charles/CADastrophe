@@ -1,4 +1,5 @@
 """Offset, hinged and three-point planes through the common tool/undo lifecycle."""
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QFormLayout, QComboBox, QCheckBox, QDoubleSpinBox, QLabel
@@ -17,7 +18,7 @@ from .recipe_session import RecipePreview, unique_name
 class PlaneSession(RecipePreview):
     def __init__(self, services, extrusions, feature=None):
         self.initialize(services,extrusions,feature)
-        self.title = "Modifier "+feature.name if feature else "Plan de référence"
+        self.title = tr("Modifier {0}", feature.name) if feature else "Plan de référence"
 
     def create_editor(self,parent,changed):
         self.changed = changed
@@ -26,11 +27,11 @@ class PlaneSession(RecipePreview):
         self.form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.method = QComboBox()
         for label,key in (("Plan décalé","offset"), ("Plan incliné","inclined"), ("Par trois points","three_points")):
-            self.method.addItem(label,key)
+            self.method.addItem(tr(label), key)
         p = self.feature.parameters if self.feature else None
         if p:
             self.method.setCurrentIndex(self.method.findData(p.method))
-        self.form.addRow("Méthode",self.method)
+        self.form.addRow(tr("Méthode"),self.method)
         initial = p.references[0] if p and p.method != "three_points" else None
         if initial is None and len(self.services.selection_items) == 1:
             try:
@@ -50,15 +51,15 @@ class PlaneSession(RecipePreview):
         self.angle.setDecimals(6)
         self.angle.setSuffix("°")
         self.angle.setValue(p.angle if p else 45.)
-        self.reverse = QCheckBox("Inverser le sens")
+        self.reverse = QCheckBox(tr("Inverser le sens"))
         self.reverse.setChecked(p.reversed if p else False)
         for label,widget in (("Plan / face",self.base), ("Charnière",self.hinge), ("Décalage",self.distance), ("Angle",self.angle)):
-            self.form.addRow(label,widget)
+            self.form.addRow(tr(label), widget)
         for i,widget in enumerate(self.points,1):
             self.form.addRow(f"Point {i}",widget)
         self.form.addRow(self.reverse)
         layout.addLayout(self.form)
-        hint = QLabel("Activez un champ de référence, puis cliquez dans la vue ou dans l’arbre. Les coordonnées des points peuvent aussi être saisies.")
+        hint = QLabel(tr("Activez un champ de référence, puis cliquez dans la vue ou dans l’arbre. Les coordonnées des points peuvent aussi être saisies."))
         hint.setWordWrap(True)
         layout.addWidget(hint)
         layout.addStretch()
@@ -93,7 +94,7 @@ class PlaneSession(RecipePreview):
     def parameters(self):
         method = self.method.currentData()
         if method == "offset" and not self.distance.hasAcceptableInput() or method == "inclined" and not self.angle.hasAcceptableInput():
-            raise ValueError("Saisissez un décalage ou un angle valide.")
+            raise ValueError(tr("Saisissez un décalage ou un angle valide."))
         self.distance.interpretText()
         self.angle.interpretText()
         refs = tuple(p.reference() for p in self.points) if method == "three_points" else (

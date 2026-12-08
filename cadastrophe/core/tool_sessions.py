@@ -1,4 +1,5 @@
 """One interactive tool per application window; previews never enter the document."""
+from cadastrophe.i18n import tr
 from typing import Protocol
 
 from PySide6.QtCore import QObject, QTimer, Signal
@@ -98,7 +99,7 @@ class ToolSessionManager(QObject):
             return False
         if not isinstance(tool.title, str) or not tool.title.strip() or not all(
                 callable(getattr(tool, name, None)) for name in ("create_editor", "preview", "commit", "dispose")):
-            raise ValueError("Contrat de session interactive invalide.")
+            raise ValueError(tr("Contrat de session interactive invalide."))
         self.owner, self.tool, self.document = owner, tool, self.documents.active_document
         self.document.parameter_scope_changed.connect(self.configuration_scope_changed)
         self._working = True
@@ -148,15 +149,15 @@ class ToolSessionManager(QObject):
 
     def _show_preview(self, obj, revision):
         if obj is not None and (not isinstance(obj, SceneObject) or obj.shape is None or obj.shape.IsNull()):
-            raise ValueError("L’aperçu doit être un objet B-Rep autonome.")
+            raise ValueError(tr("L’aperçu doit être un objet B-Rep autonome."))
         if self.documents.active_document is not self.document:
-            raise ValueError("Le document source n’est plus actif.")
+            raise ValueError(tr("Le document source n’est plus actif."))
         if revision != self._preview_revision:
             self.host.clear_preview()
             return
         self.host.preview(obj)
         if self.documents.active_document is not self.document:
-            raise ValueError("Le document source n’est plus actif.")
+            raise ValueError(tr("Le document source n’est plus actif."))
         if revision != self._preview_revision:
             self.host.clear_preview()
             return
@@ -352,10 +353,10 @@ class ToolSessionManager(QObject):
                 or not isinstance(editor.workplane, WorkPlane) or not all(
                     callable(getattr(editor, name, None)) for name in
                     ("create_editor", "is_valid", "refresh", "dispose"))):
-            raise ValueError("Contrat d’édition invalide.")
+            raise ValueError(tr("Contrat d’édition invalide."))
         document = self.documents.active_document
         if new_object is not None and (not isinstance(new_object, SceneObject) or new_object.id != editor.object_id):
-            raise ValueError("L’objet créé doit correspondre à l’éditeur.")
+            raise ValueError(tr("L’objet créé doit correspondre à l’éditeur."))
         self.owner, self.editor, self.document = owner, editor, document
         document.configuration_editing = True
         self._working = True
@@ -367,7 +368,7 @@ class ToolSessionManager(QObject):
                 if new_object is not None:
                     document.add(new_object)
                 if editor.object_id not in document.objects or not editor.is_valid(document):
-                    raise ValueError("Support ou objet d’édition indisponible.")
+                    raise ValueError(tr("Support ou objet d’édition indisponible."))
                 self.host.open_edit(editor)
                 editor.refresh(document)
             document.object_changed.connect(self.refresh_edit)

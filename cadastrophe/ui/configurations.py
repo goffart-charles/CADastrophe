@@ -1,4 +1,5 @@
 """Configuration controls share the window action registry and document commands."""
+from cadastrophe.i18n import tr
 from .feedback import set_feedback
 from PySide6.QtCore import Qt, QSignalBlocker
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QFormLayout, QLabel,
@@ -22,10 +23,10 @@ class ParameterScope(QWidget):
         self.name.setWordWrap(True)
         self.scope = QComboBox()
         self.scope.setObjectName("parameterScope")
-        self.scope.addItem("Configuration active", "active")
-        self.scope.addItem("Valeurs communes", "common")
+        self.scope.addItem(tr("Configuration active"), "active")
+        self.scope.addItem(tr("Valeurs communes"), "common")
         form.addRow("Configuration", self.name)
-        form.addRow("Modifier", self.scope)
+        form.addRow(tr("Modifier"), self.scope)
         self.scope.currentIndexChanged.connect(self.changed)
         document.metadata_changed.connect(self.refresh)
         self.refresh()
@@ -48,7 +49,7 @@ class ConfigurationsPanel(QWidget):
         self._updating = False
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        self.name = QLabel("Aucun document")
+        self.name = QLabel(tr("Aucun document"))
         self.name.setWordWrap(True)
         layout.addWidget(self.name)
         self.list = QListWidget()
@@ -61,10 +62,10 @@ class ConfigurationsPanel(QWidget):
         self.scope_container = QVBoxLayout()
         layout.addLayout(self.scope_container)
         self.scope = None
-        layout.addWidget(QLabel("Substitutions de la configuration sélectionnée"))
+        layout.addWidget(QLabel(tr("Substitutions de la configuration sélectionnée")))
         self.overrides = QTableWidget(0, 2)
         self.overrides.setObjectName("configurationOverrides")
-        self.overrides.setHorizontalHeaderLabels(("Paramètre", "Valeur ou expression"))
+        self.overrides.setHorizontalHeaderLabels((tr("Paramètre"), tr("Valeur ou expression")))
         self.overrides.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.overrides.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.overrides.setMaximumHeight(160)
@@ -77,19 +78,19 @@ class ConfigurationsPanel(QWidget):
         self.target.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.value = QLineEdit()
         self.value.setObjectName("configurationValue")
-        self.value.setPlaceholderText("Valeur ou =expression")
+        self.value.setPlaceholderText(tr("Valeur ou =expression"))
         row.addWidget(self.target, 1)
         row.addWidget(self.value, 1)
         layout.addLayout(row)
         row = QHBoxLayout()
-        self.apply = QPushButton("Substituer")
-        self.restore = QPushButton("Revenir au commun")
+        self.apply = QPushButton(tr("Substituer"))
+        self.restore = QPushButton(tr("Revenir au commun"))
         self.apply.clicked.connect(lambda: self.apply_value(self.target.currentData(), self.value.text()))
         self.restore.clicked.connect(self.restore_selected)
         row.addWidget(self.apply)
         row.addWidget(self.restore)
         layout.addLayout(row)
-        units = QLabel("Valeurs en mm, angles en degrés. Activation : active ou inactive.")
+        units = QLabel(tr("Valeurs en mm, angles en degrés. Activation : active ou inactive."))
         units.setWordWrap(True)
         layout.addWidget(units)
         self.message = QLabel()
@@ -162,7 +163,7 @@ class ConfigurationsPanel(QWidget):
                     self.list.item(i).data(Qt.ItemDataRole.UserRole) == selected), 0))
                 self.scope.refresh()
             else:
-                self.name.setText("Aucun document")
+                self.name.setText(tr("Aucun document"))
             del blocker
         finally:
             self._updating = False
@@ -231,7 +232,7 @@ class ConfigurationsPanel(QWidget):
                     def failed(error):
                         if self.document is document:
                             set_feedback(self.message, str(error))
-                    return self.services.run_computation(value, "Calcul des configurations",
+                    return self.services.run_computation(value, tr("Calcul des configurations"),
                         completed=done, failed=failed,
                         cancelled=lambda: failed("Calcul annulé ; configuration conservée."))
                 value = complete(value)
@@ -245,7 +246,7 @@ class ConfigurationsPanel(QWidget):
             return None
 
     def ask_create(self, *, duplicate=False):
-        text, accepted = QInputDialog.getText(self, "Dupliquer la configuration" if duplicate else "Créer une configuration", "Nom")
+        text, accepted = QInputDialog.getText(self, tr("Dupliquer la configuration") if duplicate else tr("Créer une configuration"), tr("Nom"))
         if accepted:
             key = self.run(lambda: operations.create(self.document, text, source_id=self.selected_id() if duplicate else None))
             if key is not None:
@@ -255,7 +256,7 @@ class ConfigurationsPanel(QWidget):
         key = self.selected_id()
         if key is None:
             return
-        text, accepted = QInputDialog.getText(self, "Renommer la configuration", "Nom", text=self.document.configuration_state.configuration(key).name)
+        text, accepted = QInputDialog.getText(self, tr("Renommer la configuration"), tr("Nom"), text=self.document.configuration_state.configuration(key).name)
         if accepted:
             self.run(lambda: operations.rename(self.document, key, text))
 
@@ -266,10 +267,10 @@ class ConfigurationsPanel(QWidget):
     def apply_value(self, target, text):
         def apply():
             if not target:
-                raise ValueError("Choisissez un paramètre à substituer.")
+                raise ValueError(tr("Choisissez un paramètre à substituer."))
             if target.endswith(":enabled"):
                 if text.strip().casefold() not in {"active", "inactive"}:
-                    raise ValueError("Saisissez active ou inactive.")
+                    raise ValueError(tr("Saisissez active ou inactive."))
                 value = text.strip().casefold() == "active"
             else:
                 value = Expression(target.partition(":")[2] or "value", text.strip()) if text.strip().startswith("=") else float(text.replace(',', '.'))
@@ -288,6 +289,6 @@ class ConfigurationsPanel(QWidget):
     def validate(self):
         def completed(reports):
             failures = [self.document.configuration_state.configuration(key).name+" : "+text for key, text in reports.items() if text]
-            set_feedback(self.message, "\n".join(failures) if failures else "Toutes les configurations sont valides.",
+            set_feedback(self.message, "\n".join(failures) if failures else tr("Toutes les configurations sont valides."),
                          "error" if failures else "info")
         return self.run(lambda: operations.validate_all(self.document, incremental=True), completed=completed)

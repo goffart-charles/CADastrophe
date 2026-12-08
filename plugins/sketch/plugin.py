@@ -1,4 +1,5 @@
 """Owned sketch model, native presentation and interactive drawing commands."""
+from cadastrophe.plugin_api import tr
 from cadastrophe.plugin_api import ObjectType
 from .codec import CODEC
 from .commands import make_sketch
@@ -58,7 +59,7 @@ class SketchPlugin:
                                "ellipse": "Centre, extrémité du grand axe puis largeur.",
                                "spline": "Cliquer les pôles de contrôle ; Entrée termine la spline."}[tool])
             self.tool_actions[tool] = action
-        self.line_menu = QMenu("Ligne")
+        self.line_menu = QMenu(tr("Ligne"))
         self.line_menu.addAction(self.tool_actions["line"])
         self.line_menu.addAction(self.tool_actions["construction_line"])
         self.tool_actions["line"].setProperty("commandMenu", self.line_menu)
@@ -71,11 +72,11 @@ class SketchPlugin:
         self.selection_action = context.register_action("select", "Sélectionner", lambda: self.draw(None),
                                                         requires_document=False, enabled_when=self.can_draw, icon="select")
         self.selection_action.setCheckable(True)
-        self.selection_action.setToolTip("Sélection, Ctrl+clic, fenêtre, poignées et déplacements d’entités.")
+        self.selection_action.setToolTip(tr("Sélection, Ctrl+clic, fenêtre, poignées et déplacements d’entités."))
         self.snap_action = context.register_action("snap", "Accrochages rapides", self.toggle_snap,
             requires_document=False, enabled_when=self.can_draw, icon="snap")
         self.snap_action.setCheckable(True)
-        self.snap_action.setToolTip("Activer/désactiver les points d’accrochage pour cette édition. Réglages initiaux dans Préférences > Esquisse.")
+        self.snap_action.setToolTip(tr("Activer/désactiver les points d’accrochage pour cette édition. Réglages initiaux dans Préférences > Esquisse."))
         self.constraint_actions = {}
         captions = {"dimension": "Cotes\nau clic", "relations": "Contraintes",
                     "trim": "Rogner", "convert": "Projeter", "offset": "Décaler",

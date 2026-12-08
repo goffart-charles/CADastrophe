@@ -1,4 +1,5 @@
 """Current body, extrusion and edge recipes with separately stored native sources."""
+from cadastrophe.plugin_api import tr
 from dataclasses import fields, asdict, replace
 
 from cadastrophe.document import SceneObject
@@ -12,7 +13,7 @@ from cadastrophe.core.recipe_references import recipe_references, remap_recipe
 
 def exact(data, keys):
     if type(data) is not dict or set(data) != set(keys.split()):
-        raise ValueError("Description de construction : champs manquants ou inconnus.")
+        raise ValueError(tr("Description de construction : champs manquants ou inconnus."))
 
 
 def base_fields(base):
@@ -26,7 +27,7 @@ def encode_body(obj):
 def decode_body(base, data):
     exact(data, "features source_kind")
     if type(data["features"]) is not list:
-        raise ValueError("Ordre de fonctions invalide.")
+        raise ValueError(tr("Ordre de fonctions invalide."))
     return BodyObject(**base_fields(base), features=tuple(data["features"]), source_kind=data["source_kind"])
 
 
@@ -46,7 +47,7 @@ def decode_feature(base, data):
     exact(source, "sketch_id supports")
     exact(parameters, "depth reversed end_condition merge_result contours start_offset opposite_condition opposite_depth")
     if type(source["supports"]) is not list or type(parameters["contours"]) is not list:
-        raise ValueError("Références de source ou contours invalides.")
+        raise ValueError(tr("Références de source ou contours invalides."))
     supports = []
     for ref in source["supports"]:
         exact(ref, "body_id producer_id")
@@ -74,7 +75,7 @@ def decode_edges(base, data):
     exact(params, "edges size size2 mode angle tangent flip references")
     if (type(params["edges"]) is not list or any(type(e) is not list for e in params["edges"])
             or type(params["references"]) is not list or len(params["references"]) > 512):
-        raise ValueError("Références d’arêtes invalides.")
+        raise ValueError(tr("Références d’arêtes invalides."))
     return EdgeFeature(**base_fields(base), body_id=data["body_id"], operation=Operation(data["operation"]),
                        parameters=EdgeParameters(**dict(params, edges=tuple(tuple(e) for e in params["edges"]),
                                                         references=tuple(decode_reference(r) for r in params["references"]))))
@@ -91,7 +92,7 @@ def migrate_extrusion(version, data):
     elif version == 3:
         exact(params, "depth reversed end_condition merge_result contours start_offset")
     else:
-        raise ValueError(f"Version du type cadastrophe.modeling.extrusion non prise en charge : {version}.")
+        raise ValueError(tr('Version du type cadastrophe.modeling.extrusion non prise en charge : {0}.', version))
     return dict(data, parameters=dict(params, opposite_condition=None, opposite_depth=None))
 
 

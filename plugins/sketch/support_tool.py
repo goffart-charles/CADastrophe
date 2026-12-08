@@ -1,4 +1,5 @@
 """Repair a sketch plane/face through the host's ordinary preview and transaction."""
+from cadastrophe.plugin_api import tr
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QFormLayout, QLabel, QCheckBox, QComboBox
 
 from cadastrophe.document import SceneObject, ObjectType
@@ -46,23 +47,23 @@ class SupportRepairSession:
         self.changed = changed
         self.editor = QWidget(parent)
         layout, form = QVBoxLayout(self.editor), QFormLayout()
-        form.addRow("Esquisse", QLabel(self.sketch.name))
+        form.addRow(tr("Esquisse"), QLabel(self.sketch.name))
         self.producer = QComboBox()
         for ref, label in self.available.items():
             self.producer.addItem(label, ref)
         self.producer.currentIndexChanged.connect(self.source_changed)
-        form.addRow("État producteur à afficher", self.producer)
-        self.selected = QLabel("Aucun nouveau support")
+        form.addRow(tr("État producteur à afficher"), self.producer)
+        self.selected = QLabel(tr("Aucun nouveau support"))
         self.selected.setWordWrap(True)
-        form.addRow("Nouveau support", self.selected)
-        self.preserve = QCheckBox("Conserver l’orientation et projeter l’origine sur le support")
+        form.addRow(tr("Nouveau support"), self.selected)
+        self.preserve = QCheckBox(tr("Conserver l’orientation et projeter l’origine sur le support"))
         self.preserve.setChecked(True)
         self.preserve.toggled.connect(changed)
         form.addRow(self.preserve)
         layout.addLayout(form)
-        hint = QLabel("Choisissez l’état du corps puis cliquez sur une face plane dans la vue. "
+        hint = QLabel(tr("Choisissez l’état du corps puis cliquez sur une face plane dans la vue. "
                       "Un plan peut aussi être choisi dans l’arbre. Les coordonnées et UUID des entités sont conservés. "
-                      "L’aperçu recalcule les fonctions consommatrices avant validation.")
+                      "L’aperçu recalcule les fonctions consommatrices avant validation."))
         hint.setWordWrap(True)
         layout.addWidget(hint)
         layout.addStretch()
@@ -72,7 +73,7 @@ class SupportRepairSession:
 
     def source_changed(self, *_):
         self.support = None
-        self.selected.setText("Cliquez sur une face de cet état producteur")
+        self.selected.setText(tr("Cliquez sur une face de cet état producteur"))
         self.changed()
 
     def ref_for(self, body_id):
@@ -99,7 +100,7 @@ class SupportRepairSession:
             if item is not None:
                 ref = self.ref_for(item.object_id)
                 if ref is None:
-                    raise ValueError("Aucun état valide de ce corps ne précède l’esquisse.")
+                    raise ValueError(tr("Aucun état valide de ce corps ne précède l’esquisse."))
                 self.set_support(from_face_state(self.document, item.object_id, item.shape, ref.producer_id))
         except (ValueError, RuntimeError) as exc:
             self.support = None
@@ -124,7 +125,7 @@ class SupportRepairSession:
 
     def preview(self):
         if self.services.active_document is not self.document or dict(self.document.objects) != self.snapshot:
-            raise ValueError("Le document source a changé.")
+            raise ValueError(tr("Le document source a changé."))
         self.preview_parts, self.preview_hidden_ids = None, ()
         if self.support is None:
             self.commit_error = "Choisissez un nouveau plan ou une nouvelle face."

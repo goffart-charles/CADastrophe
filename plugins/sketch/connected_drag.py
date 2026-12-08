@@ -1,4 +1,5 @@
 """Rigid dragging of related internal entities, without solving during motion."""
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 
 from .editing import translated, control_points
@@ -38,7 +39,7 @@ def translated_group(sketch, entities, delta):
         bad = [c for c,r,t in zip(system.row_constraints,residual,system.tolerances) if abs(r) > t or not np.isfinite(r)]
         if bad:
             labels = ", ".join(dict.fromkeys(LABELS[c.kind] for c in bad))
-            raise ValueError(f"Déplacement bloqué par les relations : {labels}. Modifier les cotes ou les fixations.")
+            raise ValueError(tr('Déplacement bloqué par les relations : {0}. Modifier les cotes ou les fixations.', labels))
     return moved
 
 

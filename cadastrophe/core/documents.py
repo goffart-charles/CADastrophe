@@ -1,4 +1,5 @@
 """Document lifetime and activation, independent of widgets and OCCT contexts."""
+from cadastrophe.i18n import tr
 from contextlib import contextmanager
 
 from PySide6.QtCore import QObject, Signal
@@ -35,7 +36,7 @@ class DocumentManager(QObject):
     @contextmanager
     def _change(self):
         if self.blocked:
-            raise HistoryBusyError("Terminez l’opération documentaire avant de changer les documents.")
+            raise HistoryBusyError(tr("Terminez l’opération documentaire avant de changer les documents."))
         self._changing = True
         try:
             self.about_to_change.emit()
@@ -49,7 +50,7 @@ class DocumentManager(QObject):
             if document.id in self._documents:
                 raise ValueError("Document already open")
             if document.history.blocked:
-                raise HistoryBusyError("Le document est en cours de modification.")
+                raise HistoryBusyError(tr("Le document est en cours de modification."))
             self._documents[document.id] = document
             document.history.changed.connect(self.changed.emit)
             document.metadata_changed.connect(self.changed.emit)
@@ -90,7 +91,7 @@ class DocumentManager(QObject):
             if document.id in self._documents:
                 raise ValueError("Document already open")
             if document.history.blocked:
-                raise HistoryBusyError("Le document est en cours de modification.")
+                raise HistoryBusyError(tr("Le document est en cours de modification."))
             self._documents = {document.id if key == document_id else key:
                                document if key == document_id else value
                                for key, value in self._documents.items()}

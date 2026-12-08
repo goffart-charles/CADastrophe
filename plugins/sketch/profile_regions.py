@@ -3,6 +3,7 @@
 Intersections split detached curves, coincident pieces are deduplicated and
 bridges are discarded. The source sketch and strict E7 analysis stay unchanged.
 """
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 from functools import lru_cache
 from math import atan2, cos, floor, sin
@@ -127,7 +128,7 @@ def _cells(report, edges, deadline):
     lengths = {e.id: distance(e.start, e.end) if type(e) is Segment else
                e.radius*(abs(e.sweep) if type(e) is Arc else TAU) for e in edges}
     if any(length <= tol for length in lengths.values()):
-        raise ValueError("Arête dégénérée")
+        raise ValueError(tr("Arête dégénérée"))
     cuts = {e.id: [0., .25, .5, .75, 1.] if type(e) is Circle else [0., 1.] for e in edges}
 
     def insert(edge, point):
@@ -171,7 +172,7 @@ def _cells(report, edges, deadline):
         matches = [n for x in (-1, 0, 1) for y in (-1, 0, 1)
                    for n in buckets.get((cell[0]+x, cell[1]+y), ()) if distance(point, positions[n]) <= tol]
         if len(matches) > 1:
-            raise ValueError("Sommet ambigu")
+            raise ValueError(tr("Sommet ambigu"))
         if matches:
             return matches[0]
         n = len(positions)
@@ -200,7 +201,7 @@ def _cells(report, edges, deadline):
             start, end = sample(edge, first), sample(edge, last)
             a, b = node(start), node(end)
             if a == b:
-                raise ValueError("Sous-arête dégénérée")
+                raise ValueError(tr("Sous-arête dégénérée"))
             if type(edge) is Segment:
                 canonical = index if (edge.start.u, edge.start.v) < (edge.end.u, edge.end.v) else len(values)-2-index
                 signature = ("line", *sorted((a, b)))
@@ -215,7 +216,7 @@ def _cells(report, edges, deadline):
                 pieces[signature] = (a, b, piece, [])
             pieces[signature][3].append(f"{edge.id}:{canonical}")
             if len(pieces) > 2048:
-                raise ValueError("Trop de sous-arêtes")
+                raise ValueError(tr("Trop de sous-arêtes"))
 
     adjacency = {n: [] for n in range(len(positions))}
     entities, endpoints = {}, {}
@@ -272,7 +273,7 @@ def _cells(report, edges, deadline):
             path.append(current)
             current = successor[current]
         if current != start:
-            raise ValueError("Parcours ambigu")
+            raise ValueError(tr("Parcours ambigu"))
         # Separate simple loops at tangent vertices. Negative components are
         # hole/exterior boundaries; positive components delimit selectable cells.
         chain, vertices = [], {endpoints[start[0]][1 if start[1] else 0]: 0}
@@ -294,6 +295,6 @@ def _cells(report, edges, deadline):
             chain = chain[:index]
             vertices[vertex] = index
     if not bounded:
-        raise ValueError("Aucune zone fermée")
+        raise ValueError(tr("Aucune zone fermée"))
     geometry = report.sketch.independent(entities.values())
     return _with_cells(report, tuple(bounded.values()), geometry)

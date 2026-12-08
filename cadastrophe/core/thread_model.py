@@ -1,4 +1,5 @@
 """Editable helical thread recipes, including frozen catalogue provenance."""
+from cadastrophe.i18n import tr
 from dataclasses import dataclass
 from math import sqrt, tan, radians, isfinite
 
@@ -29,34 +30,34 @@ class ThreadParameters:
 
     def __post_init__(self):
         if not isinstance(self.face, GeometryReference) or self.face.kind != "face":
-            raise ValueError("Choisissez une face cylindrique nommée.")
+            raise ValueError(tr("Choisissez une face cylindrique nommée."))
         if any(type(v) is not bool for v in (self.internal, self.reversed, self.left_handed)):
-            raise ValueError("Options de filetage invalides.")
+            raise ValueError(tr("Options de filetage invalides."))
         for key in ("diameter", "pitch", "length", "offset", "phase", "angle", "depth", "root_flat",
                     "root_radius", "clearance", "lead_in", "lead_out"):
             value = getattr(self, key)
             if type(value) not in (int, float) or not isfinite(value):
-                raise ValueError("Les paramètres du filetage doivent être finis.")
+                raise ValueError(tr("Les paramètres du filetage doivent être finis."))
         if (min(self.diameter, self.pitch, self.length, self.depth) <= 0
                 or min(self.offset, self.root_flat, self.root_radius, self.clearance, self.lead_in, self.lead_out) < 0
                 or not 10 <= self.angle <= 150 or self.depth + self.clearance >= self.diameter / 2
                 or self.lead_in + self.lead_out > self.length):
-            raise ValueError("Dimensions, angle ou entrées du filetage incompatibles.")
+            raise ValueError(tr("Dimensions, angle ou entrées du filetage incompatibles."))
         if type(self.starts) is not int or not 1 <= self.starts <= 16:
-            raise ValueError("Choisissez de 1 à 16 départs.")
+            raise ValueError(tr("Choisissez de 1 à 16 départs."))
         if self.root_flat and self.root_radius:
-            raise ValueError("Choisissez un fond plat ou un fond arrondi.")
+            raise ValueError(tr("Choisissez un fond plat ou un fond arrondi."))
         if self.root_radius > self.depth:
-            raise ValueError("Le rayon de fond dépasse la profondeur du filet.")
+            raise ValueError(tr("Le rayon de fond dépasse la profondeur du filet."))
         if self.crest <= 1e-6:
-            raise ValueError("Le profil croise le filet voisin : réduisez sa profondeur ou sa largeur.")
+            raise ValueError(tr("Le profil croise le filet voisin : réduisez sa profondeur ou sa largeur."))
         if self.length / self.lead * self.starts > 512:
-            raise ValueError("Le filetage dépasse 512 tours ; réduisez sa longueur ou augmentez le pas.")
+            raise ValueError(tr("Le filetage dépasse 512 tours ; réduisez sa longueur ou augmentez le pas."))
         if self.catalog is not None and not isinstance(self.catalog, CatalogChoice):
-            raise ValueError("Provenance du filetage invalide.")
+            raise ValueError(tr("Provenance du filetage invalide."))
         if self.catalog is not None and any(key not in {"diameter", "pitch", "angle", "depth", "root_width"}
                                             for key, _ in self.catalog.dimensions):
-            raise ValueError("Le catalogue contient des dimensions incompatibles avec un filetage.")
+            raise ValueError(tr("Le catalogue contient des dimensions incompatibles avec un filetage."))
 
     @property
     def lead(self):
@@ -99,10 +100,10 @@ def thread_choices(internal=False):
 def apply_thread_choice(parameters, choice):
     from dataclasses import replace
     if not isinstance(choice, CatalogChoice) or choice.family != ("metric_internal" if parameters.internal else "metric_external"):
-        raise ValueError("Préréglage incompatible avec le type de filetage.")
+        raise ValueError(tr("Préréglage incompatible avec le type de filetage."))
     dims = dict(choice.dimensions)
     if set(dims) != {"diameter", "pitch", "angle", "depth", "root_width"}:
-        raise ValueError("Préréglage de filetage incomplet ou incompatible.")
+        raise ValueError(tr("Préréglage de filetage incomplet ou incompatible."))
     width = dims.pop("root_width")
     return replace(parameters, catalog=choice, root_flat=width if parameters.internal else 0.,
                    root_radius=0. if parameters.internal else width, **dims)

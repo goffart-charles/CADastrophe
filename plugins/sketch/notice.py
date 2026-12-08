@@ -1,4 +1,5 @@
 """Owned non-modal message in the upper-left corner of the graphics area."""
+from cadastrophe.plugin_api import tr
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QToolButton
 
@@ -7,7 +8,7 @@ class SketchNotice(QFrame):
     def __init__(self,parent,theme):
         super().__init__(parent)
         self.setObjectName("sketchNotice")
-        self.setAccessibleName("Message d’esquisse")
+        self.setAccessibleName(tr("Message d’esquisse"))
         self.message = ""
         self.dismissed = ""
         layout = QHBoxLayout(self)
@@ -21,7 +22,7 @@ class SketchNotice(QFrame):
         layout.addWidget(self.label,1)
         self.dismiss = QToolButton()
         self.dismiss.setText("×")
-        self.dismiss.setAccessibleName("Fermer le message")
+        self.dismiss.setAccessibleName(tr("Fermer le message"))
         self.dismiss.clicked.connect(self.close_message)
         layout.addWidget(self.dismiss,0,Qt.AlignmentFlag.AlignTop)
         self.setStyleSheet("QFrame#sketchNotice { background: %s; color: %s; border: 1px solid #b68a32; border-left: 4px solid #d5a038; border-radius: 3px; }" %

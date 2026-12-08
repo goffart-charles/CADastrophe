@@ -1,4 +1,5 @@
 """Read-only multi-region planning; each result owns exactly one valid solid."""
+from cadastrophe.plugin_api import tr
 from dataclasses import dataclass
 
 from cadastrophe.core.boss import fuse_boss
@@ -28,7 +29,7 @@ class ExtrusionPlan:
 def prisms(service, document, sketch_id, depth, *, reversed=False, start_offset=0., opposite_depth=None, contour_ids=(),
            tolerance=1e-7, support_shapes=None, trace=None):
     if service.closed:
-        raise RuntimeError("Le service d’extrusion est fermé.")
+        raise RuntimeError(tr("Le service d’extrusion est fermé."))
     error = validate_options(depth, reversed, tolerance, opposite_depth=opposite_depth)
     if error:
         raise ValueError(error.message)
@@ -42,7 +43,7 @@ def prisms(service, document, sketch_id, depth, *, reversed=False, start_offset=
             raise ValueError(result.message)
         results.append((region.id, result))
     if not results:
-        raise ValueError("Sélectionnez au moins une région fermée.")
+        raise ValueError(tr("Sélectionnez au moins une région fermée."))
     return tuple(results)
 
 
@@ -60,7 +61,7 @@ def combine(base, regions, *, trace=None):
         shape, old_faces, added = result.shape, result.base_faces, True
         last_success = result
     if not added:
-        return failure("no_added_material", "Aucune matière ajoutée au corps cible. Inversez la direction.")
+        return failure("no_added_material", tr("Aucune matière ajoutée au corps cible. Inversez la direction."))
     return last_success
 
 
@@ -78,7 +79,7 @@ def plan(service, document, sketch_id, depth, *, merge=True, target_id=None, **o
         if target_id is not None:
             candidates = [body for body in candidates if body.id == target_id]
             if not candidates:
-                raise ValueError("Sélectionnez un corps cible disponible.")
+                raise ValueError(tr("Sélectionnez un corps cible disponible."))
     touching = {}
     for body in candidates:
         attached = []
@@ -96,7 +97,7 @@ def plan(service, document, sketch_id, depth, *, merge=True, target_id=None, **o
         if attached:
             touching[body.id] = attached
     if len(touching) > 1:
-        raise ValueError("Plusieurs corps peuvent fusionner : choisissez explicitement le corps cible.")
+        raise ValueError(tr("Plusieurs corps peuvent fusionner : choisissez explicitement le corps cible."))
     parts, used = [], set()
     if touching:
         key, attached = next(iter(touching.items()))
@@ -107,7 +108,7 @@ def plan(service, document, sketch_id, depth, *, merge=True, target_id=None, **o
         parts.append(PlannedBody(key, tuple(region for region, _ in attached), result.shape, result.base_faces))
     parts.extend(PlannedBody(None, (key,), result.shape) for key, result in regions if key not in used)
     if set(document.objects) != set(snapshots) or any(document.objects[key] is not obj for key, obj in snapshots.items()):
-        raise ValueError("Le document a changé pendant le calcul ; résultat abandonné.")
+        raise ValueError(tr("Le document a changé pendant le calcul ; résultat abandonné."))
     if len(parts) == 1:
         shape = parts[0].shape
     else:

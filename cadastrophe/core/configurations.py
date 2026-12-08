@@ -1,4 +1,5 @@
 """Materialize existing numeric recipes, then use the common evaluator/commands."""
+from cadastrophe.i18n import tr
 from dataclasses import replace
 
 from .configuration_model import Configuration, ParameterSetting
@@ -68,14 +69,14 @@ def materialize(objects, variables, state, *, previous_common=()):
         owner, _, key = target.partition(":")
         if not key:
             if owner not in variable_ids:
-                raise ValueError("Variable de configuration absente : " + owner)
+                raise ValueError(tr("Variable de configuration absente : ") + owner)
             continue
         obj = objects.get(owner)
         if obj is None:
-            raise ValueError("Producteur de configuration absent : " + owner)
+            raise ValueError(tr("Producteur de configuration absent : ") + owner)
         if key == "enabled":
             if not isinstance(obj, ConstructionFeature):
-                raise ValueError("La substitution d’activation exige une fonction.")
+                raise ValueError(tr("La substitution d’activation exige une fonction."))
             enabled[owner] = setting.value
             continue
         dim = dims.get(target)
@@ -85,13 +86,13 @@ def materialize(objects, variables, state, *, previous_common=()):
             if _dormant_parameter(obj, key):
                 formulas.setdefault(owner, {})[key] = None
                 continue
-            raise ValueError("Dimension de configuration absente : " + target)
+            raise ValueError(tr("Dimension de configuration absente : ") + target)
         value = setting.value
         formulas.setdefault(owner, {})[key] = value if isinstance(value, Expression) else None
         if not isinstance(value, Expression):
             if dim.integer:
                 if not float(value).is_integer():
-                    raise ValueError("La dimension exige un entier : " + dim.label)
+                    raise ValueError(tr("La dimension exige un entier : ") + dim.label)
                 value = int(value)
             if value != dim.value:
                 edits.setdefault(owner, {})[key] = value
@@ -131,7 +132,7 @@ def prune(state, objects, variables):
 
 def stage_edits(document, objects, variables, scope):
     if scope not in ("active", "common"):
-        raise ValueError("Portée attendue : configuration active ou valeurs communes.")
+        raise ValueError(tr("Portée attendue : configuration active ou valeurs communes."))
     state = document.configuration_state
     edited = {key: obj for key, obj in objects.items() if key in document.objects and obj != document.objects[key]}
     before = settings({key: document.objects[key] for key in edited}, document.variables)
@@ -171,7 +172,7 @@ def stage_edits(document, objects, variables, scope):
 def _check_idle(document):
     document.history._check_idle()
     if document.configuration_editing:
-        raise RuntimeError("Terminez l’édition active avant de changer de configuration.")
+        raise RuntimeError(tr("Terminez l’édition active avant de changer de configuration."))
 
 
 def candidate(document, state):
@@ -202,7 +203,7 @@ def _publish_steps(document, state, title, evaluator, owner):
     affected = affected_bodies(objects, changed)
     evaluator = evaluator or document.equation_evaluator
     if affected and evaluator is None:
-        raise ValueError("Le service de recalcul doit être disponible pour activer cette configuration.")
+        raise ValueError(tr("Le service de recalcul doit être disponible pour activer cette configuration."))
     if changed:
         results, prefixes = yield from preview_construction_steps(document, objects, affected,
             evaluator or (lambda _: None), resolved_objects=resolved, materialized=True)
@@ -235,7 +236,7 @@ def remove(document, key, *, evaluator=None, incremental=False):
     state = document.configuration_state
     state.configuration(key)
     if key == state.default_id:
-        raise ValueError("La configuration par défaut doit être conservée.")
+        raise ValueError(tr("La configuration par défaut doit être conservée."))
     state = replace(state, configurations=tuple(c for c in state.configurations if c.id != key),
                     active_id=state.default_id if state.active_id == key else state.active_id)
     return (publish_steps if incremental else publish)(document, state, "Supprimer la configuration", evaluator=evaluator)
@@ -260,7 +261,7 @@ def set_override(document, key, target, value, *, evaluator=None, incremental=Fa
     else:
         available = settings(document.objects, document.variables)
         if target not in available:
-            raise ValueError("Paramètre de configuration absent ou inactif.")
+            raise ValueError(tr("Paramètre de configuration absent ou inactif."))
         common.setdefault(target, available[target])
         overrides[target] = ParameterSetting(target, value)
     state = replace(state, common_values=_ordered(common), configurations=tuple(
@@ -287,7 +288,7 @@ def _validate_all_steps(document, evaluator):
             objects, _, _ = candidate(document, replace(document.configuration_state, active_id=config.id))
             bodies = {key for key, obj in objects.items() if isinstance(obj, BodyObject)}
             if bodies and evaluator is None:
-                raise ValueError("Le service de recalcul est indisponible.")
+                raise ValueError(tr("Le service de recalcul est indisponible."))
             yield from preview_construction_steps(document, objects, bodies, evaluator or (lambda _: None),
                 resolved_objects={}, materialized=True, cache=cache)
             reports[config.id] = ""

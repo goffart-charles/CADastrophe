@@ -1,4 +1,5 @@
 """Edit global variables and existing recipe dimensions in one document dialog."""
+from cadastrophe.i18n import tr
 from dataclasses import replace
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QTableWidget,
@@ -16,14 +17,14 @@ class EquationsDialog(QDialog):
         self.document = document
         self._choose_callback = choose
         self._updating = self._read_only = False
-        self.setWindowTitle("Variables et équations")
+        self.setWindowTitle(tr("Variables et équations"))
         self.resize(780, 480)
         layout = QVBoxLayout(self)
         from .configurations import ParameterScope
         self.parameter_scope = ParameterScope(document)
         layout.addWidget(self.parameter_scope)
-        help_text = QLabel("Longueurs en mm, angles en degrés. Référence à une cote : "
-                           "=[D1@Esquisse1]/2. Les liens restent stables après renommage.")
+        help_text = QLabel(tr("Longueurs en mm, angles en degrés. Référence à une cote : "
+                           "=[D1@Esquisse1]/2. Les liens restent stables après renommage."))
         help_text.setWordWrap(True)
         layout.addWidget(help_text)
         self.file_dialogs = getattr(parent, 'file_dialogs', None) or FileDialogs(parent=self)
@@ -32,10 +33,10 @@ class EquationsDialog(QDialog):
         self.source_label.setWordWrap(True)
         layout.addWidget(self.source_label)
         source_buttons = QHBoxLayout()
-        self.link_button = QPushButton('Lier un fichier…')
-        self.export_button = QPushButton('Enregistrer dans un fichier…')
-        self.reload_button = QPushButton('Recharger')
-        self.unlink_button = QPushButton('Délier')
+        self.link_button = QPushButton(tr('Lier un fichier…'))
+        self.export_button = QPushButton(tr('Enregistrer dans un fichier…'))
+        self.reload_button = QPushButton(tr('Recharger'))
+        self.unlink_button = QPushButton(tr('Délier'))
         for button, callback in ((self.link_button, self.link_file), (self.export_button, self.export_file),
                                  (self.reload_button, self.reload_file), (self.unlink_button, self.unlink_file)):
             button.setAutoDefault(False)
@@ -53,11 +54,11 @@ class EquationsDialog(QDialog):
         self.message.setWordWrap(True)
         layout.addWidget(self.message)
         row = QHBoxLayout()
-        self.add_button = QPushButton("Ajouter une variable")
+        self.add_button = QPushButton(tr("Ajouter une variable"))
         self.add_button.clicked.connect(self._add)
-        self.remove_button = QPushButton("Supprimer la variable")
+        self.remove_button = QPushButton(tr("Supprimer la variable"))
         self.remove_button.clicked.connect(self._remove)
-        close = QPushButton("Fermer")
+        close = QPushButton(tr("Fermer"))
         close.clicked.connect(self.accept)
         for button in (self.add_button, self.remove_button, close):
             row.addWidget(button)
@@ -72,7 +73,7 @@ class EquationsDialog(QDialog):
         self.add_button.setEnabled(not value)
         self.remove_button.setEnabled(not value)
         if value:
-            self.message.setText("Terminez l’outil actif pour modifier les variables.")
+            self.message.setText(tr("Terminez l’outil actif pour modifier les variables."))
         self.refresh()
 
     def refresh(self):
@@ -81,7 +82,7 @@ class EquationsDialog(QDialog):
         self._updating = True
         try:
             source = self.document.variable_source
-            self.source_label.setText('Variables locales : aucun fichier lié.' if source is None else
+            self.source_label.setText(tr('Variables locales : aucun fichier lié.') if source is None else
                 'Fichier : '+source.path+'\nRechargement explicite ; les valeurs enregistrées restent utilisables sans ce fichier.')
             editable = not self._read_only and not self.document.history.blocked
             self.link_button.setEnabled(editable)
@@ -112,12 +113,12 @@ class EquationsDialog(QDialog):
                     item.setData(Qt.ItemDataRole.UserRole, (kind, key))
                     if self._read_only or not (col == 1 or kind == "variable" and col in (0, 3)):
                         item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-                    item.setToolTip(key if col == 0 else "Valeur ou équation. Unités : mm, °, nombre.")
+                    item.setToolTip(key if col == 0 else tr("Valeur ou équation. Unités : mm, °, nombre."))
                     self.table.setItem(row, col, item)
                 if self._choose_callback is not None:
-                    button = QPushButton("Choisir")
+                    button = QPushButton(tr("Choisir"))
                     button.setAutoDefault(False)
-                    button.setAccessibleName(f"Choisir {name}")
+                    button.setAccessibleName(tr('Choisir {0}', name))
                     button.clicked.connect(lambda _, node_id=key: self._choose_id(node_id))
                     self.table.setCellWidget(row, 4, button)
         finally:
@@ -136,8 +137,8 @@ class EquationsDialog(QDialog):
     def link_file(self):
         if self._read_only:
             return
-        path = self.file_dialogs.choose(self, purpose='import', title='Lier un fichier de variables',
-            name_filter='Variables CADastrophe (*.txt *.json);;Tous les fichiers (*)')
+        path = self.file_dialogs.choose(self, purpose='import', title=tr('Lier un fichier de variables'),
+            name_filter=tr('Variables CADastrophe (*.txt *.json);;Tous les fichiers (*)'))
         if path is not None:
             self._source_action(lambda: bind_library(self.document, path))
 
@@ -145,8 +146,8 @@ class EquationsDialog(QDialog):
         if self._read_only:
             return
         source = self.document.variable_source
-        path = self.file_dialogs.choose(self, purpose='export', title='Enregistrer les variables partagées', save=True,
-            name_filter='Variables CADastrophe (*.txt);;JSON (*.json)', suffix='txt',
+        path = self.file_dialogs.choose(self, purpose='export', title=tr('Enregistrer les variables partagées'), save=True,
+            name_filter=tr('Variables CADastrophe (*.txt);;JSON (*.json)'), suffix='txt',
             initial_path=source.path if source else None, suggested_name=suggested_filename(self.document.name+'-variables', '.txt'))
         if path is not None and self.file_dialogs.confirm_overwrite(self, path):
             self._source_action(lambda: export_variables(self.document, path))
@@ -164,7 +165,7 @@ class EquationsDialog(QDialog):
             nodes, _, _, _ = graph(self.document.objects, self.document.variables)
             node = next((node for node in nodes if node.id == key), None)
             if node is None:
-                raise ValueError("La variable ou la cote sélectionnée n’existe plus.")
+                raise ValueError(tr("La variable ou la cote sélectionnée n’existe plus."))
             self._choose_callback(node)
         except (ValueError, RuntimeError) as exc:
             set_feedback(self.message, str(exc))
@@ -183,7 +184,7 @@ class EquationsDialog(QDialog):
                 name = self.table.item(row, 0).text().strip()
                 unit_text = self.table.item(row, 3).text().strip()
                 if unit_text not in ("mm", "°", "nombre"):
-                    raise ValueError("Unité attendue : mm, ° ou nombre.")
+                    raise ValueError(tr("Unité attendue : mm, ° ou nombre."))
                 unit = {"mm": "length", "°": "angle", "nombre": "number"}[unit_text]
                 variable = next(v for v in self.document.variables if v.id == key)
                 expression = text if text.startswith("=") else "="+text
@@ -199,7 +200,7 @@ class EquationsDialog(QDialog):
                 value = float(text.replace(',', '.'))
                 dim = next(d for d in dimensions(self.document.objects) if d.id == key)
                 if dim.integer and not value.is_integer():
-                    raise ValueError("Un entier est requis.")
+                    raise ValueError(tr("Un entier est requis."))
                 value = int(value) if dim.integer else value
                 obj = set_expression(self.document.objects[owner], target, None)
                 obj = (obj.with_equation_values({target: value}) if hasattr(obj, "with_equation_values")
@@ -228,7 +229,7 @@ class EquationsDialog(QDialog):
             return
         kind, key = self.table.item(row, 0).data(Qt.ItemDataRole.UserRole)
         if kind != "variable":
-            self.message.setText("Pour libérer une cote, remplacez son équation par une valeur numérique.")
+            self.message.setText(tr("Pour libérer une cote, remplacez son équation par une valeur numérique."))
             return
         try:
             self.document.set_variables(tuple(v for v in self.document.variables if v.id != key))

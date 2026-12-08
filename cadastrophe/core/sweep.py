@@ -1,4 +1,5 @@
 """Checked OCCT pipe shells with explicit section orientation and frame law."""
+from cadastrophe.i18n import tr
 from math import radians
 
 from ..geometry import Vec3
@@ -16,14 +17,14 @@ def checked_sweep(shape):
     for face in subshapes(shape, "Face"):
         surface = BRepAdaptor_Surface(topods.Face(face))
         if surface.GetType() == GeomAbs_Torus and surface.Torus().MinorRadius() >= surface.Torus().MajorRadius()-1e-7:
-            raise ValueError("Le rayon du profil atteint le rayon de courbure du parcours : tore singulier refusé.")
+            raise ValueError(tr("Le rayon du profil atteint le rayon de courbure du parcours : tore singulier refusé."))
     check = BOPAlgo_ArgumentAnalyzer()
     check.SetShape1(shape)
     check.SetArgumentTypeMode(False)
     check.SetSelfInterMode(True)
     check.Perform()
     if check.HasErrors() or check.HasFaulty():
-        raise ValueError("Le balayage présente une auto-intersection ou une frontière incohérente.")
+        raise ValueError(tr("Le balayage présente une auto-intersection ou une frontière incohérente."))
     return shape
 
 
@@ -49,7 +50,7 @@ def sweep_face_steps(face, path, parameters, *, tolerance=1e-7, trace=None):
 
     surface = BRepAdaptor_Surface(topods.Face(face), True)
     if surface.GetType() != GeomAbs_Plane or not BRepCheck_Analyzer(face, True).IsValid():
-        raise ValueError("Le balayage exige un profil plan fermé et valide.")
+        raise ValueError(tr("Le balayage exige un profil plan fermé et valide."))
     explorer = BRepTools_WireExplorer(path)
     first = explorer.Current()
     first_vertex = explorer.CurrentVertex()
@@ -64,7 +65,7 @@ def sweep_face_steps(face, path, parameters, *, tolerance=1e-7, trace=None):
     curve.D1(curve.LastParameter() if backwards else curve.FirstParameter(), gp_Pnt(), derivative)
     tangent = Vec3(*derivative.Coord()) * (-1 if backwards else 1)
     if tangent.norm() < tolerance:
-        raise ValueError("La tangente du parcours est indéfinie au départ.")
+        raise ValueError(tr("La tangente du parcours est indéfinie au départ."))
     tangent = tangent.normalized()
     plane = surface.Plane()
     normal = Vec3(*plane.Axis().Direction().Coord())
@@ -72,9 +73,9 @@ def sweep_face_steps(face, path, parameters, *, tolerance=1e-7, trace=None):
     end = BRep_Tool.Pnt(topexp.LastVertex(last, True))
     original_start = end if parameters.reversed else start
     if abs((Vec3(*original_start.Coord())-location).dot(normal)) > tolerance:
-        raise ValueError("Le début du parcours doit appartenir au plan du profil.")
+        raise ValueError(tr("Le début du parcours doit appartenir au plan du profil."))
     if parameters.orientation == "keep" and abs(normal.dot(tangent)) < 1e-8:
-        raise ValueError("Le profil conservé est parallèle au parcours ; choisissez l’orientation normale.")
+        raise ValueError(tr("Le profil conservé est parallèle au parcours ; choisissez l’orientation normale."))
 
     original_edges = subshapes(face, "Edge")
     keys = tuple(trace._source(edge, face) for edge in original_edges) if trace is not None else ()
@@ -110,7 +111,7 @@ def sweep_face_steps(face, path, parameters, *, tolerance=1e-7, trace=None):
             yield 0, 4, "Construction du balayage"
             maker.Build()
             if not maker.IsDone() or not maker.MakeSolid():
-                raise ValueError("Impossible de fermer le volume balayé avec ce transport et ce raccord.")
+                raise ValueError(tr("Impossible de fermer le volume balayé avec ce transport et ce raccord."))
             yield 1, 4, "Vérification du volume balayé"
             solid = checked_sweep(maker.Shape())
             if trace is not None:
@@ -121,15 +122,15 @@ def sweep_face_steps(face, path, parameters, *, tolerance=1e-7, trace=None):
                 yield 2, 4, "Conservation des ouvertures du profil"
                 cut = build_boolean(BRepAlgoAPI_Cut, result, solid)
                 if not cut.IsDone():
-                    raise ValueError("Les ouvertures du profil ne peuvent pas être conservées.")
+                    raise ValueError(tr("Les ouvertures du profil ne peuvent pas être conservées."))
                 solids = checked_solids(cut.Shape())
                 if len(solids) != 1:
-                    raise ValueError("Les ouvertures divisent le balayage en plusieurs solides.")
+                    raise ValueError(tr("Les ouvertures divisent le balayage en plusieurs solides."))
                 shape = checked_sweep(solids[0])
                 if trace is not None:
                     trace.operation(cut, (result, solid), shape)
                 result = shape
             yield 3, 4, "Volume balayé vérifié"
     except (ValueError, RuntimeError) as exc:
-        raise ValueError(f"Balayage impossible : vérifiez le profil, le parcours et les raccords. {exc}") from exc
+        raise ValueError(tr('Balayage impossible : vérifiez le profil, le parcours et les raccords. {0}', exc)) from exc
     return result

@@ -1,4 +1,5 @@
 """Shared detached previews and atomic publication in the existing tool manager."""
+from cadastrophe.plugin_api import tr
 from dataclasses import fields, replace
 from uuid import uuid4
 
@@ -29,7 +30,7 @@ def inherited_faces(result, feature_id):
 
 def adopted(body):
     if type(body) is not SceneObject and not isinstance(body,BodyObject):
-        raise ValueError("Ce type de corps appartient à un autre plugin et ne peut pas être adopté.")
+        raise ValueError(tr("Ce type de corps appartient à un autre plugin et ne peut pas être adopté."))
     return body if isinstance(body, BodyObject) else BodyObject(**{f.name: getattr(body,f.name) for f in fields(SceneObject)},
                                                               source_shape=body.shape, source_kind="static")
 
@@ -65,7 +66,7 @@ class RecipePreview:
 
     def check_snapshot(self):
         if self.services.active_document is not self.document or set(self.document.objects) != set(self.snapshot) or any(self.document.objects[k] is not v for k,v in self.snapshot.items()):
-            raise ValueError("Le document source a changé depuis l’ouverture de l’outil.")
+            raise ValueError(tr("Le document source a changé depuis l’ouverture de l’outil."))
         if self._pick_error:
             raise ValueError(self._pick_error)
 
@@ -95,7 +96,7 @@ class RecipePreview:
     def commit(self, document, preview):
         self.check_snapshot()
         if document is not self.document:
-            raise ValueError("Le document actif a changé.")
+            raise ValueError(tr("Le document actif a changé."))
         from cadastrophe.plugin_api import equation_recipe
         objects = tuple(equation_recipe(self, o) if hasattr(o, "parameters") else o for o in self._objects)
         document.update_construction(objects, title=self.title, results=self._results, prefixes=self._prefixes)
@@ -179,7 +180,7 @@ class RecipePreview:
         if cutoff is None or body.features.index(reference.producer_id) < cutoff:
             return reference
         if not cutoff and body.source_kind is None:
-            raise ValueError("Cette référence n’existe pas avant la fonction à modifier.")
+            raise ValueError(tr("Cette référence n’existe pas avant la fonction à modifier."))
         from cadastrophe.core.feature_model import BodyStateRef
         from cadastrophe.core.reference_geometry import state_for
         from cadastrophe.core.native_naming import resolve

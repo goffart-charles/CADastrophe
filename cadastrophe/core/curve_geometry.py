@@ -1,4 +1,5 @@
 """Native construction curves; no tessellation used as the model geometry."""
+from cadastrophe.i18n import tr
 from functools import lru_cache
 from math import ceil, cos, sin, radians, pi, sqrt
 
@@ -11,12 +12,12 @@ TOLERANCE = 1e-6
 
 def curve_edge(document, obj):
     if type(obj) is not CurveObject:
-        raise ValueError('La référence ne désigne pas une courbe de construction.')
+        raise ValueError(tr('La référence ne désigne pas une courbe de construction.'))
     frame = None
     if obj.parameters.plane_id is not None:
         source = document.objects.get(obj.parameters.plane_id)
         if source is None or source.plane is None:
-            raise ValueError('Le plan de départ de la courbe est absent.')
+            raise ValueError(tr('Le plan de départ de la courbe est absent.'))
         from .reference_geometry import resolve_plane
         frame = resolve_plane(document, source)
     return build_curve(obj.parameters, frame)
@@ -47,7 +48,7 @@ def build_curve(parameters, frame):
         count = max(16, ceil(p.turns*24))
         while True:
             if count > 8192:
-                raise ValueError('La spirale dépasse la précision ou la complexité autorisée ; réduisez ses dimensions ou ses tours.')
+                raise ValueError(tr('La spirale dépasse la précision ou la complexité autorisée ; réduisez ses dimensions ou ses tours.'))
             points = tuple(point(i/count) for i in range(count+1))
             edge, curve = _interpolate(points, False, parameters=tuple(i/count for i in range(count+1)), return_curve=True)
             error = max(gp_Pnt(*point((i+.5)/count).tuple()).Distance(curve.Value((i+.5)/count)) for i in range(count))
@@ -55,7 +56,7 @@ def build_curve(parameters, frame):
                 break
             count *= 2
     if edge.IsNull() or not BRepCheck_Analyzer(edge, True).IsValid():
-        raise ValueError('La courbe calculée n’est pas une géométrie valide.')
+        raise ValueError(tr('La courbe calculée n’est pas une géométrie valide.'))
     return edge
 
 
@@ -74,7 +75,7 @@ def helix_edge(frame, radius, pitch, turns, *, conical_angle=0., start_angle=0.,
     length = turns * sqrt((2*pi)**2 + advance**2)
     edge = BRepBuilderAPI_MakeEdge(line, surface, 0., length).Edge()
     if not breplib.BuildCurves3d(edge, tolerance):
-        raise ValueError('Impossible de construire la courbe 3D de l’hélice.')
+        raise ValueError(tr('Impossible de construire la courbe 3D de l’hélice.'))
     return edge
 
 
@@ -96,7 +97,7 @@ def _interpolate(points, closed, *, parameters=None, return_curve=False):
         interpolator = GeomAPI_Interpolate(array, values, closed, 1e-8)
     interpolator.Perform()
     if not interpolator.IsDone():
-        raise ValueError('Impossible d’interpoler les points de la courbe.')
+        raise ValueError(tr('Impossible d’interpoler les points de la courbe.'))
     curve = interpolator.Curve()
     edge = BRepBuilderAPI_MakeEdge(curve).Edge()
     return (edge, curve) if return_curve else edge

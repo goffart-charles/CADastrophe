@@ -1,4 +1,5 @@
 """Face collection and historical editing for a constant-thickness shell."""
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QFormLayout, QLabel, QCheckBox
@@ -17,7 +18,7 @@ from .selection_field import SelectionField
 class ShellSession(RecipePreview):
     def __init__(self, services, extrusions, feature=None):
         self.initialize(services, extrusions, feature)
-        self.title = "Modifier "+feature.name if feature else "Coque"
+        self.title = tr("Modifier {0}", feature.name) if feature else "Coque"
         self.body_id = feature.body_id if feature else None
         self.face_references = feature.parameters.faces if feature else ()
         self.commit_error = ""
@@ -26,7 +27,7 @@ class ShellSession(RecipePreview):
                 if item.topology == "Face" and item.shape is not None:
                     try:
                         if self.document.objects[item.object_id].revision != item.revision:
-                            raise ValueError("La face sélectionnée a changé ; sélectionnez-la à nouveau.")
+                            raise ValueError(tr("La face sélectionnée a changé ; sélectionnez-la à nouveau."))
                         self.add_face(item.object_id, item.shape)
                     except ValueError as exc:
                         self._pick_error = str(exc)
@@ -40,10 +41,10 @@ class ShellSession(RecipePreview):
 
     def source_state(self):
         if self.body_id is None:
-            raise ValueError("Sélectionnez les faces à ouvrir dans la vue 3D.")
+            raise ValueError(tr("Sélectionnez les faces à ouvrir dans la vue 3D."))
         state = result_at(self.document, self.source_ref())
         if state.status is not ResultStatus.READY:
-            raise ValueError("Le corps source doit être recalculé avant de créer ou modifier la coque.")
+            raise ValueError(tr("Le corps source doit être recalculé avant de créer ou modifier la coque."))
         return state
 
     def pick_shape(self, object_id):
@@ -53,10 +54,10 @@ class ShellSession(RecipePreview):
     def add_face(self, body_id, face):
         body = self.document.objects.get(body_id)
         if body is None or body.kind is not ObjectType.BODY:
-            raise ValueError("Choisissez les faces d’un corps solide.")
+            raise ValueError(tr("Choisissez les faces d’un corps solide."))
         adopted(body)  # Respect ownership when adopting a primitive or an import.
         if self.body_id is not None and self.body_id != body_id and (self.feature or self.face_references):
-            raise ValueError("Les faces à ouvrir doivent appartenir au même corps.")
+            raise ValueError(tr("Les faces à ouvrir doivent appartenir au même corps."))
         previous_body_id = self.body_id
         self.body_id = body_id
         try:
@@ -91,20 +92,20 @@ class ShellSession(RecipePreview):
         self.editor.setObjectName("shellFeatureEditor")
         layout, form = QVBoxLayout(self.editor), QFormLayout()
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
-        self.faces = SelectionField("Cliquer sur les faces à ouvrir dans la vue")
+        self.faces = SelectionField(tr("Cliquer sur les faces à ouvrir dans la vue"))
         self.faces.activated.connect(self.update_faces)
         self.faces.cleared.connect(self.clear_faces)
-        form.addRow("Faces à ouvrir", self.faces)
+        form.addRow(tr("Faces à ouvrir"), self.faces)
         p = self.feature.parameters if self.feature else None
         self.thickness = LengthSpinBox(self.services.display_units, 0., 1e6, p.thickness if p else 2.)
         self.thickness.setObjectName("shellThickness")
-        form.addRow("Épaisseur", self.thickness)
-        self.outward = QCheckBox("Épaissir vers l’extérieur")
+        form.addRow(tr("Épaisseur"), self.thickness)
+        self.outward = QCheckBox(tr("Épaissir vers l’extérieur"))
         self.outward.setChecked(p.outward if p else False)
         form.addRow(self.outward)
         layout.addLayout(form)
-        hint = QLabel("Cliquez sur une face pour l’ajouter ou la retirer. L’épaisseur est constante ; "
-                      "par défaut la matière est conservée à l’intérieur du volume source. Échap annule.")
+        hint = QLabel(tr("Cliquez sur une face pour l’ajouter ou la retirer. L’épaisseur est constante ; "
+                      "par défaut la matière est conservée à l’intérieur du volume source. Échap annule."))
         hint.setWordWrap(True)
         layout.addWidget(hint)
         layout.addStretch()
@@ -153,7 +154,7 @@ class ShellSession(RecipePreview):
         self.check_snapshot()
         try:
             if not self.thickness.hasAcceptableInput():
-                raise ValueError("Saisissez une épaisseur positive valide.")
+                raise ValueError(tr("Saisissez une épaisseur positive valide."))
             self.thickness.interpretText()
             params = ShellParameters(self.face_references, self.thickness.internal_value, self.outward.isChecked())
             if params != self._key:

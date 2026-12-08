@@ -1,4 +1,5 @@
 """Session-only historical context over the ordinary construction graph."""
+from cadastrophe.i18n import tr
 from dataclasses import dataclass, replace
 from weakref import ref
 
@@ -18,7 +19,7 @@ class HistoryPosition:
         from .feature_model import uuid
         uuid(self.feature_id)
         if type(self.after) is not bool:
-            raise ValueError("Le côté du repère doit être un booléen.")
+            raise ValueError(tr("Le côté du repère doit être un booléen."))
 
 
 class HistoryContext(QObject):
@@ -52,10 +53,10 @@ class HistoryContext(QObject):
 
     def set_position(self, feature_id=None, *, after=True):
         if self.document.history.blocked:
-            raise ValueError("Terminez l’outil en cours avant de déplacer le repère d’historique.")
+            raise ValueError(tr("Terminez l’outil en cours avant de déplacer le repère d’historique."))
         position = HistoryPosition(feature_id, after) if feature_id is not None else None
         if position is not None and not isinstance(self.document.objects.get(feature_id), ConstructionFeature):
-            raise ValueError("Choisissez une fonction de construction.")
+            raise ValueError(tr("Choisissez une fonction de construction."))
         if position == self.position:
             return
         previous = self.position
@@ -139,7 +140,7 @@ def current_state_ref(document, body_id):
     if context is not None and context.position is not None:
         states, unavailable = context.display()
         if body_id in unavailable:
-            raise ValueError("Ce corps n’existe pas à cette étape de construction.")
+            raise ValueError(tr("Ce corps n’existe pas à cette étape de construction."))
         if body_id in states:
             return states[body_id]
     body = document.objects[body_id]
@@ -169,7 +170,7 @@ def insertion_candidate(document, candidate):
     original = document.objects
     anchor = original.get(context.position.feature_id)
     if not isinstance(anchor, ConstructionFeature):
-        raise ValueError("Le repère d’insertion a disparu.")
+        raise ValueError(tr("Le repère d’insertion a disparu."))
     _, unavailable = context.display()
     candidate = dict(candidate)
     for obj in tuple(candidate.values()):
@@ -180,19 +181,19 @@ def insertion_candidate(document, candidate):
         if not added:
             continue
         if obj.id != anchor.body_id:
-            raise ValueError("Insérez dans le corps du repère ou revenez à la fin de l’historique.")
+            raise ValueError(tr("Insérez dans le corps du repère ou revenez à la fin de l’historique."))
         if tuple(key for key in obj.features if key in old.features) != old.features:
-            raise ValueError("Une insertion doit conserver l’ordre et toutes les fonctions existantes.")
+            raise ValueError(tr("Une insertion doit conserver l’ordre et toutes les fonctions existantes."))
         index = old.features.index(anchor.id) + int(context.position.after)
         if index == 0 and old.source_shape is None:
-            raise ValueError("Une fonction additive exige une base antérieure au repère.")
+            raise ValueError(tr("Une fonction additive exige une base antérieure au repère."))
         order = (*old.features[:index], *added, *old.features[index:])
         candidate[obj.id] = replace(obj, features=order)
         previous = None
         for key in order:
             feature = candidate.get(key)
             if not isinstance(feature, ConstructionFeature):
-                raise ValueError("Fonction à insérer absente de la construction.")
+                raise ValueError(tr("Fonction à insérer absente de la construction."))
             if isinstance(feature, (ShellFeature, DraftFeature, ThreadFeature)):
                 candidate[key] = replace(feature, input_state=BodyStateRef(obj.id, previous))
             previous = key
@@ -209,5 +210,5 @@ def insertion_candidate(document, candidate):
         else:
             continue
         if ids & unavailable or any(ref.producer_id in unavailable for ref in refs):
-            raise ValueError("Cette référence appartient à une étape future de la construction.")
+            raise ValueError(tr("Cette référence appartient à une étape future de la construction."))
     return candidate

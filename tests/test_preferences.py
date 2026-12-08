@@ -25,7 +25,7 @@ def test_preferences_round_trip_and_ephemeral_store(tmp_path):
     layout = dict(splitter=[300, 1100], panels={"window.tree": False}, command_tab=2, manager_tab=1)
     store.save(prefs, layout)
     assert PreferenceStore(path).load() == (prefs, layout)
-    assert json.loads(path.read_text())["schema_version"] == 3
+    assert json.loads(path.read_text())["schema_version"] == 4
     ephemeral = PreferenceStore()
     ephemeral.save(prefs, layout)
     assert ephemeral.load() == (Preferences(), {})
@@ -56,7 +56,7 @@ def test_invalid_file_falls_back_without_overwriting_it(tmp_path, damage):
     if damage == "json":
         text = "broken JSON"
     elif damage == "duplicate":
-        text = text.replace('"schema_version": 3', '"schema_version": 3, "schema_version": 3')
+        text = text.replace('"schema_version": 4', '"schema_version": 4, "schema_version": 4')
     path.write_text(text)
     store = PreferenceStore(path)
     assert store.load() == (Preferences(), {}) and store.error and not store.writable

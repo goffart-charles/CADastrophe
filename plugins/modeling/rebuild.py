@@ -1,4 +1,5 @@
 """Owned, coalesced reconstruction after document commands, never during replay."""
+from cadastrophe.plugin_api import tr
 import logging
 
 from PySide6.QtCore import QTimer
@@ -102,14 +103,14 @@ class Rebuilder:
             refresh_datums(document)
             finish()
         def failed(error):
-            self.services.report_problem(f"Reconstruction interrompue : {error}")
+            self.services.report_problem(tr('Reconstruction interrompue : {0}', error))
             self._cancelled[(document.id, body.id)] = result_signature(document.objects, body.id)
             finish()
         def cancelled():
             self._cancelled[(document.id, body.id)] = result_signature(document.objects, body.id)
             self.services.message.emit("Recalcul annulé · F5 pour réessayer.")
             finish()
-        self._task = self.services.run_computation(steps, f"Recalcul · {body.name}",
+        self._task = self.services.run_computation(steps, tr('Recalcul · {0}', body.name),
                                                   completed=completed, failed=failed, cancelled=cancelled)
 
     def close(self):

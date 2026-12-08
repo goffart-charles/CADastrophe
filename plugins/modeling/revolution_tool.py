@@ -1,4 +1,5 @@
 """Revolution tools reuse the existing sketch/region picking and session contract."""
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 
 from cadastrophe.plugin_api import EquationSpinBox as QDoubleSpinBox
@@ -18,7 +19,7 @@ def sketch_input(document, sketch):
     contexts = {source.supports for f in document.objects.values() if isinstance(f, ConstructionFeature)
                 for source, _ in f.profile_sections if source.sketch_id == sketch.id}
     if len(contexts) > 1:
-        raise ValueError("L’esquisse possède plusieurs états producteurs incompatibles.")
+        raise ValueError(tr("L’esquisse possède plusieurs états producteurs incompatibles."))
     if contexts:
         return SketchInput(sketch.id, next(iter(contexts)))
     refs = []
@@ -39,7 +40,7 @@ class RevolutionSession(RecipePreview, ExtrusionSession):
         ExtrusionSession.__init__(self, services, extrusions, profiles)
         self.initialize(services, extrusions, feature)
         self.is_cut = cut or feature is not None and feature.operation is Operation.CUT
-        self.title = "Modifier "+feature.name if feature else "Révolution soustractive" if self.is_cut else "Révolution additive"
+        self.title = tr("Modifier {0}", feature.name) if feature else "Révolution soustractive" if self.is_cut else "Révolution additive"
 
     def create_extent_editor(self):
         field = QDoubleSpinBox()
@@ -51,7 +52,7 @@ class RevolutionSession(RecipePreview, ExtrusionSession):
 
     def add_geometry_fields(self, form, changed):
         self.axis = ReferencePicker(self, "axis", self.feature.parameters.axis if self.feature else None, collected=True)
-        form.addRow("Axe", self.axis)
+        form.addRow(tr("Axe"), self.axis)
 
     def create_editor(self, parent, changed):
         editor = ExtrusionSession.create_editor(self, parent, changed)
@@ -84,7 +85,7 @@ class RevolutionSession(RecipePreview, ExtrusionSession):
 
     def geometry_parameters(self):
         if not self.depth.hasAcceptableInput():
-            raise ValueError("Saisissez un angle entre 0° exclu et 360°.")
+            raise ValueError(tr("Saisissez un angle entre 0° exclu et 360°."))
         self.depth.interpretText()
         return RevolutionParameters(self.axis.reference(), self.depth.value(), self.reverse.isChecked(), self.selected_regions)
 
@@ -100,7 +101,7 @@ class RevolutionSession(RecipePreview, ExtrusionSession):
         if self._profile_error:
             raise ValueError(self._profile_error)
         if len(self.selected_regions) != 1:
-            raise ValueError("Choisissez une seule région fermée dans la vue 3D.")
+            raise ValueError(tr("Choisissez une seule région fermée dans la vue 3D."))
         params = self.geometry_parameters()
         key = (params, self.source.value, self.merge.isChecked(), self.body.value)
         if key != self._key:
@@ -119,7 +120,7 @@ class RevolutionSession(RecipePreview, ExtrusionSession):
                 if self.body.value is not None:
                     candidates = [obj for obj in candidates if obj.id == self.body.value]
                     if not candidates:
-                        raise ValueError("Le corps cible n’est plus disponible.")
+                        raise ValueError(tr("Le corps cible n’est plus disponible."))
                 target = None
                 if self.is_cut:
                     if len(candidates) != 1:
@@ -144,7 +145,7 @@ class RevolutionSession(RecipePreview, ExtrusionSession):
                         elif self.body.value is not None:
                             raise ValueError(union.message)
                     if len(touching) > 1:
-                        raise ValueError("Plusieurs corps peuvent fusionner : choisissez la cible.")
+                        raise ValueError(tr("Plusieurs corps peuvent fusionner : choisissez la cible."))
                     target = touching[0] if touching else None
                 if target is None:
                     body = BodyObject(unique_name(self.document,"Corps"), None, color, id=self.body_id, features=(feature.id,))

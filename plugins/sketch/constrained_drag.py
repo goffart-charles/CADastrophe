@@ -3,6 +3,7 @@
 The cursor is an objective, never an extra persistent constraint. Existing
 relations remain mandatory, including during detached previews. No Qt/OCCT.
 """
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 from math import cos, sin, hypot
 from time import perf_counter
@@ -52,9 +53,9 @@ class ConstrainedDrag:
             dx,dy = entity.end.u-entity.start.u,entity.end.v-entity.start.v
             self.weight = max(0.,min(1.,((anchor.u-entity.start.u)*dx+(anchor.v-entity.start.v)*dy)/(dx*dx+dy*dy)))
         if len(self.system.x) > MAX_VARIABLES or len(self.system.row_constraints) > MAX_EQUATIONS:
-            raise ValueError("Déplacement indisponible : système trop volumineux pour le solveur local.")
+            raise ValueError(tr("Déplacement indisponible : système trop volumineux pour le solveur local."))
         if not self.valid(self.system.x):
-            raise ValueError("Déplacement refusé : les relations initiales ne sont pas satisfaites.")
+            raise ValueError(tr("Déplacement refusé : les relations initiales ne sont pas satisfaites."))
         self.x = self.system.x.copy()
         self.last_target = None
         self.last_entities = self.sketch.entities
@@ -144,10 +145,10 @@ class ConstrainedDrag:
             if not improved:
                 break
         if not self.valid(x):
-            raise ValueError("Déplacement refusé : les contraintes ne sont pas satisfaites.")
+            raise ValueError(tr("Déplacement refusé : les contraintes ne sont pas satisfaites."))
         if np.allclose(x,system.x,rtol=0.,atol=1e-10):
             if np.linalg.norm(desired-self.goal(x)[0]) > system.linear_tolerance:
-                raise ValueError("Déplacement bloqué : le point saisi est immobilisé par les contraintes.")
+                raise ValueError(tr("Déplacement bloqué : le point saisi est immobilisé par les contraintes."))
             entities = self.sketch.entities
         else:
             entities = system.unpack(x).entities

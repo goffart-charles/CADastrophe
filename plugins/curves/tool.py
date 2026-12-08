@@ -1,4 +1,5 @@
 """Detached native previews, atomic publication and common undo/redo."""
+from cadastrophe.plugin_api import tr
 from cadastrophe.plugin_api import DecimalSpinBox
 from dataclasses import replace
 
@@ -36,7 +37,7 @@ class CurveSession:
         layout = QFormLayout(editor)
         self.name = QLineEdit(self.candidate.name)
         self.name.textChanged.connect(changed)
-        layout.addRow('Nom', self.name)
+        layout.addRow(tr('Nom'), self.name)
         self.plane = QComboBox()
         for obj in self.document.objects.values():
             if obj.plane is not None:
@@ -44,7 +45,7 @@ class CurveSession:
         self.plane.setCurrentIndex(self.plane.findData(self.initial.plane_id))
         self.plane.currentIndexChanged.connect(changed)
         if self.kind != 'points':
-            layout.addRow('Plan de départ', self.plane)
+            layout.addRow(tr('Plan de départ'), self.plane)
         self.fields = {}
         descriptions = [('radius', 'Rayon initial'), ('center_u', 'Centre U'), ('center_v', 'Centre V')]
         descriptions += [('pitch', 'Pas par tour')] if self.kind == 'helix' else [('radial_pitch', 'Écartement par tour')]
@@ -55,24 +56,24 @@ class CurveSession:
                 field.valueChanged.connect(changed)
                 field.lineEdit().textEdited.connect(changed)
                 self.fields[key] = field
-                layout.addRow(label, field)
+                layout.addRow(tr(label), field)
         self.turns = self.number(.001, 100., self.initial.turns, changed)
         self.start_angle = self.number(-36000., 36000., self.initial.start_angle, changed, ' °')
         self.conical_angle = self.number(-79.9, 79.9, self.initial.conical_angle, changed, ' °')
-        self.clockwise = QCheckBox('Sens horaire')
+        self.clockwise = QCheckBox(tr('Sens horaire'))
         self.clockwise.setChecked(self.initial.clockwise)
         self.clockwise.toggled.connect(changed)
         if self.kind != 'points':
-            layout.addRow('Nombre de tours', self.turns)
-            layout.addRow('Angle de départ', self.start_angle)
+            layout.addRow(tr('Nombre de tours'), self.turns)
+            layout.addRow(tr('Angle de départ'), self.start_angle)
             if self.kind == 'helix':
-                layout.addRow('Angle conique', self.conical_angle)
+                layout.addRow(tr('Angle conique'), self.conical_angle)
             layout.addRow(self.clockwise)
         self.points = QPlainTextEdit()
         scale = self.services.display_units.to_display
         self.points.setPlainText('\n'.join('; '.join(str(scale(v)) for v in point.tuple()) for point in self.initial.points))
         self.points.textChanged.connect(changed)
-        self.closed = QCheckBox('Fermer la courbe')
+        self.closed = QCheckBox(tr('Fermer la courbe'))
         self.closed.setChecked(self.initial.closed)
         self.closed.toggled.connect(changed)
         if self.kind == 'points':
@@ -102,7 +103,7 @@ class CurveSession:
                     continue
                 values = line.replace(',', '.').split(';')
                 if len(values) != 3:
-                    raise ValueError('Chaque ligne doit contenir X ; Y ; Z.')
+                    raise ValueError(tr('Chaque ligne doit contenir X ; Y ; Z.'))
                 points.append(Vec3(*(self.services.display_units.to_internal(float(v.strip())) for v in values)))
             changes.update(points=tuple(points), closed=self.closed.isChecked())
         else:

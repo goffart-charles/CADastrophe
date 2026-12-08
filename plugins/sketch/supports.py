@@ -2,6 +2,7 @@
 
 Legacy indexes are checked against their exact frozen frame before migration.
 """
+from cadastrophe.plugin_api import tr
 from OCC.Core.BRepAdaptor import BRepAdaptor_Surface
 from OCC.Core.GeomAbs import GeomAbs_Plane
 from OCC.Core.TopAbs import TopAbs_FACE, TopAbs_REVERSED
@@ -16,7 +17,7 @@ from .model import PlaneSupport
 
 def face_map(shape):
     if not isinstance(shape, TopoDS_Shape) or shape.IsNull():
-        raise ValueError("Le corps ne possède pas de forme native valide.")
+        raise ValueError(tr("Le corps ne possède pas de forme native valide."))
     faces = TopTools_IndexedMapOfShape()
     topexp.MapShapes(shape, TopAbs_FACE, faces)
     return faces
@@ -25,7 +26,7 @@ def face_map(shape):
 def face_frame(face, name, *, natural=True):
     surface = BRepAdaptor_Surface(topods.Face(face), True)
     if surface.GetType() != GeomAbs_Plane:
-        raise ValueError("Choisissez une face plane ; les surfaces courbes ne sont pas des supports d’esquisse 2D.")
+        raise ValueError(tr("Choisissez une face plane ; les surfaces courbes ne sont pas des supports d’esquisse 2D."))
     axes = surface.Plane().Position()  # Includes the face's TopLoc_Location.
     u, v = Vec3(*axes.XDirection().Coord()), Vec3(*axes.YDirection().Coord())
     if face.Orientation() == TopAbs_REVERSED:
@@ -39,17 +40,17 @@ def face_frame(face, name, *, natural=True):
 
 def from_selection(document, items):
     if len(items) != 1:
-        raise ValueError("Sélectionnez un plan de référence ou une seule face plane d’un solide.")
+        raise ValueError(tr("Sélectionnez un plan de référence ou une seule face plane d’un solide."))
     item = items[0]
     target = document.objects.get(item.object_id)
     if target is None or target.revision != item.revision:
-        raise ValueError("La sélection du support est périmée.")
+        raise ValueError(tr("La sélection du support est périmée."))
     if target.kind is ObjectType.REFERENCE_PLANE:
         return PlaneSupport(target.id, target.plane, target.revision)
     if (target.kind is not ObjectType.BODY or item.topology != "Face"
             or not isinstance(item.shape, TopoDS_Shape) or item.shape.IsNull()
             or item.shape.ShapeType() != TopAbs_FACE):
-        raise ValueError("Cliquez sur une face plane du solide, loin des arêtes et des sommets.")
+        raise ValueError(tr("Cliquez sur une face plane du solide, loin des arêtes et des sommets."))
     from cadastrophe.core.history_position import current_state_ref
     producer = current_state_ref(document, target.id).producer_id
     return from_face_state(document, target.id, item.shape, producer)
@@ -63,11 +64,11 @@ def from_face_state(document, body_id, face, producer_id):
     target = document.objects[body_id]
     state = result_at(document, BodyStateRef(body_id, producer_id))
     if state.status is not ResultStatus.READY:
-        raise ValueError("L’état producteur du nouveau support n’est pas disponible.")
+        raise ValueError(tr("L’état producteur du nouveau support n’est pas disponible."))
     faces = face_map(state.shape)
     index = faces.FindIndex(face)
     if not index:
-        raise ValueError("Cette face n’appartient pas au corps sélectionné.")
+        raise ValueError(tr("Cette face n’appartient pas au corps sélectionné."))
     frame = face_frame(faces.FindKey(index), f"Face {index} · {target.name}")
     reference = capture(state.shape, face, "Face", state.topology)
     return PlaneSupport(target.id, frame, target.revision, index, producer_id, reference,

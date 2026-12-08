@@ -1,4 +1,5 @@
 """Reference dependencies folded into the existing exact-prefix feature graph."""
+from cadastrophe.i18n import tr
 from .feature_model import BodyStateRef
 from .feature_objects import BodyObject, SketchSourceObject, ConstructionFeature, ReplayFeature
 from .reference_objects import DatumPlaneObject
@@ -10,10 +11,10 @@ def reference_inputs(objects, references=(), sketch_id=None):
 
     def visit(key):
         if key in visiting:
-            raise ValueError("Dépendance circulaire entre les références géométriques.")
+            raise ValueError(tr("Dépendance circulaire entre les références géométriques."))
         obj = objects.get(key)
         if obj is None:
-            raise ValueError("Référence géométrique supprimée ou absente.")
+            raise ValueError(tr("Référence géométrique supprimée ou absente."))
         ids.add(key)
         visiting.add(key)
         if isinstance(obj, (DatumPlaneObject, CurveObject)):
@@ -29,7 +30,7 @@ def reference_inputs(objects, references=(), sketch_id=None):
         elif obj.plane is not None:
             payload.append((key, obj.plane, obj.revision, id(obj.shape)))
         else:
-            raise ValueError("Cette référence n’est ni un plan, ni une esquisse, ni une courbe de construction.")
+            raise ValueError(tr("Cette référence n’est ni un plan, ni une esquisse, ni une courbe de construction."))
         visiting.remove(key)
 
     def reference(ref):
@@ -40,7 +41,7 @@ def reference_inputs(objects, references=(), sketch_id=None):
             target = objects.get(ref.object_id)
             from ..document import ObjectType
             if target is None or target.kind is not ObjectType.BODY:
-                raise ValueError("Le corps producteur de la référence est absent.")
+                raise ValueError(tr("Le corps producteur de la référence est absent."))
             states.append(BodyStateRef(ref.object_id, ref.producer_id))
         else:
             visit(ref.object_id)
@@ -66,11 +67,11 @@ def feature_inputs(objects, feature):
         for key in feature.parameters.sources:
             source = objects.get(key)
             if not isinstance(source,ConstructionFeature) or not source.replayable:
-                raise ValueError("Choisissez des extrusions, révolutions, balayages, lissages, perçages, répétitions ou symétries rejouables.")
+                raise ValueError(tr("Choisissez des extrusions, révolutions, balayages, lissages, perçages, répétitions ou symétries rejouables."))
             if source.body_id != feature.body_id or not isinstance(owner, BodyObject) or key not in owner.features:
-                raise ValueError("Les fonctions sources doivent appartenir au même corps.")
+                raise ValueError(tr("Les fonctions sources doivent appartenir au même corps."))
             if feature.id in owner.features and owner.features.index(key) >= owner.features.index(feature.id):
-                raise ValueError("Une répétition ne peut pas référencer une fonction future.")
+                raise ValueError(tr("Une répétition ne peut pas référencer une fonction future."))
             index = owner.features.index(key)
             states.append(BodyStateRef(source.body_id, key))
             if index or owner.source_kind is not None:
@@ -92,4 +93,4 @@ def validate_datums(objects):
                 if isinstance(target, BodyObject):
                     if (ref.producer_id is None and target.source_kind is None
                             or ref.producer_id is not None and ref.producer_id not in target.features):
-                        raise ValueError("État producteur du plan absent du corps référencé.")
+                        raise ValueError(tr("État producteur du plan absent du corps référencé."))

@@ -17,6 +17,7 @@ load_backend("pyside6")
 from .camera import STANDARD_VIEWS
 from .document import ObjectType, SelectionItem
 from .interaction import Gesture
+from .i18n import set_language, tr
 from .scene import new_document
 from .viewport import CadViewport
 from .ui.tool_ribbon import ToolRibbon
@@ -57,6 +58,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.preference_store = PreferenceStore(preferences_path)
         self.preferences, self._saved_layout = self.preference_store.load()
+        set_language(self.preferences.language)
         self.file_dialogs = FileDialogs(self._saved_layout.get("file_directories"),self)
         apply_theme(QApplication.instance(), DARK if self.preferences.theme == "dark" else LIGHT)
         # Build our embedded bar directly: QMainWindow.setMenuWidget() deletes
@@ -97,9 +99,9 @@ class MainWindow(QMainWindow):
         self.workspace_layout.setSpacing(0)
         self.setCentralWidget(workspace)
         self.tree = QTreeWidget()
-        self.tree.setHeaderLabels(["Construction"])
+        self.tree.setHeaderLabels([tr("Construction", context="tree")])
         self.tree.setHeaderHidden(True)
-        self.tree.setAccessibleName("Arbre de construction")
+        self.tree.setAccessibleName(tr("Arbre de construction"))
         self.tree.setUniformRowHeights(True)
         self.tree.setIndentation(theme_tokens().tree_indent)
         self.tree.setIconSize(QSize(theme_tokens().icon_small, theme_tokens().icon_small))
@@ -120,7 +122,7 @@ class MainWindow(QMainWindow):
         self.view_stack = QStackedWidget()
         self.empty_workspace = QWidget()
         empty_layout = QVBoxLayout(self.empty_workspace)
-        empty_label = QLabel("Aucun document ouvert\nCtrl+N pour créer une pièce")
+        empty_label = QLabel(tr("Aucun document ouvert\nCtrl+N pour créer une pièce"))
         empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         empty_label.setProperty("role", "secondaryText")
         empty_layout.addWidget(empty_label)
@@ -131,7 +133,7 @@ class MainWindow(QMainWindow):
         self.document_tabs = QTabBar()
         self.document_tabs.setObjectName("documentTabs")
         self.document_tabs.setTabsClosable(True)
-        self.document_tabs.setAccessibleName("Documents ouverts")
+        self.document_tabs.setAccessibleName(tr("Documents ouverts"))
         self.document_tabs.setExpanding(False)
         self.document_tabs.setDrawBase(False)
         graphics_layout.addWidget(self.document_tabs)
@@ -148,14 +150,14 @@ class MainWindow(QMainWindow):
         self.tree_adapter.rename_requested.connect(self.rename_object)
         self.tree.itemDoubleClicked.connect(self.activate_tree_object)
         from .ui.feedback import FeedbackLabel, set_feedback
-        self.hint = FeedbackLabel("Initialisation de la vue 3D…")
+        self.hint = FeedbackLabel(tr("Initialisation de la vue 3D…"))
         self.hint.setMinimumWidth(0)
         self.hint.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.coords = QLabel("")
         self.statusBar().addWidget(self.hint, 1)
         self.statusBar().addPermanentWidget(self.coords)
         units = self.units = QLabel("MMGS")
-        units.setToolTip("Millimètres, grammes, secondes")
+        units.setToolTip(tr("Millimètres, grammes, secondes"))
         units.setProperty("role", "units")
         self.statusBar().addPermanentWidget(units)
         self.command_registry = CommandRegistry(self)
@@ -171,7 +173,7 @@ class MainWindow(QMainWindow):
         if installed_release is not None:
             from .ui.updates import Updates
             self.updates = Updates(self, installed_release)
-            help_menu = self.menuBar().addMenu("Aide")
+            help_menu = self.menuBar().addMenu(tr("Aide"))
             action = self.command_registry.register("help.check_updates", "Rechercher des mises à jour…", "Aide",
                                                     lambda: self.updates.check(manual=True))
             help_menu.addAction(action)
@@ -209,14 +211,14 @@ class MainWindow(QMainWindow):
         try:
             self.command_registry.set_shortcuts_batch(self._preference_bindings(self.preferences))
         except ValueError as exc:
-            self.services.report_problem(f"Raccourcis non appliqués : {exc}")
+            self.services.report_problem(tr('Raccourcis non appliqués : {0}', exc))
             log.warning("Raccourcis de préférences : %s", exc)
         self.restore_layout(self._saved_layout)
         self.file_dialogs.changed.connect(self._save_file_directories)
         if self.file_dialogs.startup_warning:
             self.services.report_problem(self.file_dialogs.startup_warning)
         if self.preference_store.error:
-            self.services.report_problem("Préférences non chargées : " + self.preference_store.error)
+            self.services.report_problem(tr("Préférences non chargées : ") + self.preference_store.error)
             log.warning("Préférences %s : %s", self.preference_store.path, self.preference_store.error)
         self.update_action_states()
 
@@ -242,7 +244,7 @@ class MainWindow(QMainWindow):
         from .ui.equations import EquationsDialog
         document = self.services.active_document
         if document is None:
-            self.statusBar().showMessage("Ouvrez un document pour définir des variables.")
+            self.statusBar().showMessage(tr("Ouvrez un document pour définir des variables."))
             return
         dialog = EquationsDialog(document, self)
         dialog.setReadOnly(document.history.blocked)
@@ -250,7 +252,7 @@ class MainWindow(QMainWindow):
 
     def build_commands(self):
         register = self.command_registry.register
-        filemenu = self.menuBar().addMenu("Fichier")
+        filemenu = self.menuBar().addMenu(tr("Fichier"))
         filemenu.addAction(register("file.new", "Nouveau", "Fichier", self.create_document,
                                     shortcuts=("Ctrl+N",)))
         filemenu.addAction(register("file.close", "Fermer le document", "Fichier", self.close_document,
@@ -265,10 +267,10 @@ class MainWindow(QMainWindow):
             filemenu.addAction(register(command_id, label, "Fichier", callback, shortcuts=(shortcut,)))
         filemenu.addSeparator()
         filemenu.addAction(register("file.export", "Exporter…", "Fichier",
-                                   reason="Activez l’extension d’import/export pour exporter le modèle."))
-        editmenu = self.menuBar().addMenu("Édition")
+                                   reason=tr("Activez l’extension d’import/export pour exporter le modèle.")))
+        editmenu = self.menuBar().addMenu(tr("Édition"))
         editmenu.addAction(register("edit.equations", "Variables et équations…", "Édition", self.show_equations))
-        editmenu.addAction(register("edit.undo", "Annuler", "Édition", self.undo_document,
+        editmenu.addAction(register("edit.undo", tr("Annuler", context="history"), "Édition", self.undo_document,
                                     shortcuts=("Ctrl+Z",), enabled=False))
         editmenu.addAction(register("edit.redo", "Rétablir", "Édition", self.redo_document,
                                     shortcuts=("Ctrl+Y", "Ctrl+Shift+Z"), enabled=False))
@@ -280,16 +282,16 @@ class MainWindow(QMainWindow):
             editmenu.addAction(register(command_id, label, "Édition", callback,
                                         shortcuts=(shortcut,), enabled=False))
         editmenu.addAction(register("edit.select_all", "Tout sélectionner · à venir", "Édition",
-            shortcuts=("Ctrl+A",), reason="La sélection globale d’objets n’est pas implémentée."))
+            shortcuts=("Ctrl+A",), reason=tr("La sélection globale d’objets n’est pas implémentée.")))
         editmenu.addSeparator()
         editmenu.addAction(register(PALETTE_COMMAND, "Rechercher une commande…", "Fenêtre",
                                     self.show_command_palette, shortcuts=("Ctrl+K",)))
-        viewmenu = self.menuBar().addMenu("Vue")
+        viewmenu = self.menuBar().addMenu(tr("Vue"))
         standard_actions = []
         for index, (name, key) in enumerate(zip(STANDARD_VIEWS,
                 ("front", "back", "left", "right", "top", "bottom", "isometric")), 1):
             shortcuts = (f"Ctrl+{index}", "0") if key == "isometric" else (f"Ctrl+{index}",)
-            action = register(f"view.standard.{key}", name, "Affichage", partial(self.standard_view, name),
+            action = register(f"view.standard.{key}", tr(name, context="view"), "Affichage", partial(self.standard_view, name),
                               shortcuts=shortcuts)
             viewmenu.addAction(action)
             standard_actions.append(action)
@@ -300,10 +302,10 @@ class MainWindow(QMainWindow):
                                       self.normal_to_selected, shortcuts=("Ctrl+8",))
         self.normal_action.setEnabled(False)
         back = register("view.cancel", "Retour 3D", "Affichage", self.cancel_view,
-                        shortcuts=("Escape",), reason="Échap : annuler le geste et revenir à la vue 3D.")
+                        shortcuts=("Escape",), reason=tr("Échap : annuler le geste et revenir à la vue 3D."))
         register("tool.commit", "Valider l’outil", "Outils", self.tool_sessions.commit_interactive,
                  shortcuts=("Return", "Enter"), enabled=False)
-        objectmenu = self.menuBar().addMenu("Objet")
+        objectmenu = self.menuBar().addMenu(tr("Objet"))
         frame = register("object.frame", "Cadrer la sélection", "Objet", self.frame_selected, shortcuts=("Shift+F",))
         visibility = register("object.visibility", "Afficher / masquer", "Objet", self.toggle_selected, shortcuts=("Space",))
         delete = register("object.delete", "Supprimer", "Objet", self.delete_selected, shortcuts=("Delete",))
@@ -321,7 +323,7 @@ class MainWindow(QMainWindow):
         background = register("view.background", "Couleur du fond…", "Affichage", self.background)
         viewmenu.addSeparator()
         viewmenu.addActions([fit, zoom, frame, self.normal_action, back, background])
-        self.render_menu = viewmenu.addMenu("Rendu")
+        self.render_menu = viewmenu.addMenu(tr("Rendu"))
         group = QActionGroup(self)
         for index, (name, command_id) in enumerate(RENDER_COMMANDS.items()):
             action = register(command_id, name, "Affichage", partial(self.apply_render, name))
@@ -363,12 +365,12 @@ class MainWindow(QMainWindow):
         row = manager.add_group("Affichage", "Objets")
         for action in (visibility, delete):
             manager.add_action(row, action)
-        note = QLabel("Orientation, zoom et rendu\nen bas à droite de la vue 3D")
+        note = QLabel(tr("Orientation, zoom et rendu\nen bas à droite de la vue 3D"))
         note.setProperty("role", "secondaryText")
         manager.add_group("Affichage", "Vue 3D").addWidget(note)
         appearance = self.manager_pane.appearance_layout
         render_button = QToolButton()
-        render_button.setText("Style d’affichage")
+        render_button.setText(tr("Style d’affichage"))
         render_button.setIcon(icon("body"))
         render_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         render_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -380,8 +382,8 @@ class MainWindow(QMainWindow):
         appearance.addWidget(background_button)
         appearance.addStretch()
 
-        features = {tool.key: register(f"modeling.{tool.key}", f"{tool.title} · à venir", "Fonctions",
-                    reason=f"{tool.title} : opération de modélisation à venir.") for tool in FEATURE_TOOLS}
+        features = {tool.key: register(f"modeling.{tool.key}", tr("{0} · à venir", tr(tool.title)), "Fonctions",
+                     reason=tr("{0} : opération de modélisation à venir.", tr(tool.title))) for tool in FEATURE_TOOLS}
         for title, columns in FEATURE_GROUPS:
             row = manager.add_group("Fonctions", title)
             for keys in columns:
@@ -397,7 +399,7 @@ class MainWindow(QMainWindow):
                         button.setMinimumWidth(max(100,button.minimumWidth()))
                 else:
                     manager.add_column(row, tuple(features[key] for key in keys))
-        panels = self.menuBar().addMenu("Fenêtre")
+        panels = self.menuBar().addMenu(tr("Fenêtre"))
         panels.addActions([tree_toggle,
             self.panel_toggle("window.quick_access", "Accès rapide", self.quick_access),
             self.panel_toggle("window.command_manager", "Ateliers de conception", manager),
@@ -416,7 +418,7 @@ class MainWindow(QMainWindow):
         header_row.addWidget(menu_bar, 1)
         header_row.addWidget(self.quick_access)
         self.setMenuWidget(header)
-        self.plugins_menu = self.menuBar().addMenu("Extensions")
+        self.plugins_menu = self.menuBar().addMenu(tr("Extensions"))
         self.plugins_menu.addAction(register("plugins.manage", "Gestion des extensions…", "Extensions", self.manage_plugins))
 
     def show_command_palette(self):
@@ -455,7 +457,7 @@ class MainWindow(QMainWindow):
 
     def apply_preferences(self, preferences):
         if self.documents.blocked:
-            raise ValueError("Terminez l’opération documentaire avant de modifier les préférences.")
+            raise ValueError(tr("Terminez l’opération documentaire avant de modifier les préférences."))
         preferences = validate_preferences(asdict(preferences))
         bindings = self._preference_bindings(preferences)
         self.command_registry.validate_shortcuts(bindings)
@@ -488,7 +490,7 @@ class MainWindow(QMainWindow):
             self.preference_store.save(self.preferences,self.capture_layout())
         except (ValueError,OSError) as error:
             log.warning("Dossiers de fichiers non mémorisés : %s",error)
-            self.services.report_problem("Le dernier dossier est conservé pour cette session, mais sa préférence n’a pas pu être enregistrée. "+file_error_text(error))
+            self.services.report_problem(tr("Le dernier dossier est conservé pour cette session, mais sa préférence n’a pas pu être enregistrée. ")+file_error_text(error))
 
     def restore_layout(self, layout):
         if layout.get("geometry"):
@@ -527,9 +529,9 @@ class MainWindow(QMainWindow):
         if self._views.get(document.id) is viewport:
             return
         if self.documents.blocked:
-            raise HistoryBusyError("Terminez la transaction avant de remplacer un document.")
+            raise HistoryBusyError(tr("Terminez la transaction avant de remplacer un document."))
         if any(doc.id == document.id for doc in self.documents.documents):
-            raise ValueError("Ce document est déjà ouvert ; activez son onglet.")
+            raise ValueError(tr("Ce document est déjà ouvert ; activez son onglet."))
 
     def _viewport_document_changed(self, viewport, document):
         previous_id = next((key for key, view in self._views.items() if view is viewport), None)
@@ -564,7 +566,7 @@ class MainWindow(QMainWindow):
             self.tree_adapter.detach()
             self.tree_adapter.rebuild()
             self.bind_history(None)
-            self.hint.setText("Aucun document ouvert · Ctrl+N : nouvelle pièce")
+            self.hint.setText(tr("Aucun document ouvert · Ctrl+N : nouvelle pièce"))
         else:
             self.tree_adapter.bind(document)
             self.bind_history(document)
@@ -605,7 +607,7 @@ class MainWindow(QMainWindow):
         self.setWindowModified(document.is_modified if document is not None else False)
         self.setWindowTitle(f"CADastrophe — {document.display_name}[*]" if document is not None else "CADastrophe")
         self.units.setText(("MMGS" if self.preferences.length_unit == "mm" else self.preferences.length_unit) if document is not None else "—")
-        self.units.setToolTip(f"Longueurs affichées en {self.preferences.length_unit} ; unité interne : mm")
+        self.units.setToolTip(tr('Longueurs affichées en {0} ; unité interne : mm', self.preferences.length_unit))
         self.manager_pane.configurations.refresh()
         self.update_action_states()
 
@@ -616,7 +618,7 @@ class MainWindow(QMainWindow):
             self.documents.activate(self.document_tabs.tabData(index))
         except HistoryBusyError:
             self._documents_changed()
-            self.hint.setText("Terminez l’opération documentaire avant de changer d’onglet.")
+            self.hint.setText(tr("Terminez l’opération documentaire avant de changer d’onglet."))
 
     def _tab_closed(self, index):
         self.close_document(self.document_tabs.tabData(index))
@@ -628,17 +630,17 @@ class MainWindow(QMainWindow):
         return self.documents.add(new_document(f"Pièce{self._document_number}"))
 
     def choose_open_path(self):
-        return self.file_dialogs.choose(self,purpose="project",title="Ouvrir un projet CADastrophe",
+        return self.file_dialogs.choose(self,purpose="project",title=tr("Ouvrir un projet CADastrophe"),
                                         name_filter=FILE_FILTER)
 
     def choose_save_path(self, document):
         name = document.file_path.with_suffix(EXTENSION).name if document.file_path is not None else suggested_filename(document.name,EXTENSION)
-        return self.file_dialogs.choose(self,purpose="project",title="Enregistrer le projet sous",
+        return self.file_dialogs.choose(self,purpose="project",title=tr("Enregistrer le projet sous"),
                                         name_filter=SAVE_FILE_FILTER,save=True,suffix=EXTENSION,suggested_name=name)
 
     def report_file_error(self, title, error):
         log.warning("%s: %s", title, error, exc_info=(type(error), error, error.__traceback__))
-        QMessageBox.warning(self, title, file_error_text(error))
+        QMessageBox.warning(self, tr(title), file_error_text(error))
 
     def open_document(self, path=None):
         if self.documents.blocked:
@@ -657,10 +659,10 @@ class MainWindow(QMainWindow):
                     return document
             document = load_document(path, registry=self.object_types)
             if any(other.id == document.id for other in self.documents.documents):
-                raise DocumentFileError("Un document portant le même identifiant est déjà ouvert sous un autre nom. Fermez-le avant d’ouvrir cette copie.")
+                raise DocumentFileError(tr("Un document portant le même identifiant est déjà ouvert sous un autre nom. Fermez-le avant d’ouvrir cette copie."))
             self.documents.add(document)
             self.file_dialogs.remember("project",path.parent)
-            self.hint.setText(f"Ouvert : {path.name}")
+            self.hint.setText(tr('Ouvert : {0}', path.name))
             return document
         except (DocumentFileError, OSError, ValueError) as exc:
             self.report_file_error("Ouverture impossible", exc)
@@ -682,7 +684,7 @@ class MainWindow(QMainWindow):
                     return document
             staged = load_document(path, registry=self.object_types, reconstruct=False)
             if any(document.id == staged.id for document in self.documents.documents):
-                raise DocumentFileError("Un document portant le même identifiant est déjà ouvert sous un autre nom. Fermez-le avant d’ouvrir cette copie.")
+                raise DocumentFileError(tr("Un document portant le même identifiant est déjà ouvert sous un autre nom. Fermez-le avant d’ouvrir cette copie."))
             previous, owner = self.documents.active_document, object()
             if previous is not None:
                 previous.history.reserve(owner)
@@ -694,7 +696,7 @@ class MainWindow(QMainWindow):
                 release()
                 self.documents.add(staged)
                 self.file_dialogs.remember("project", path.parent)
-                self.hint.setText(f"Ouvert : {path.name}")
+                self.hint.setText(tr('Ouvert : {0}', path.name))
             def failed(error):
                 release()
                 staged.deleteLater()
@@ -702,7 +704,7 @@ class MainWindow(QMainWindow):
             def cancelled():
                 release()
                 staged.deleteLater()
-                self.hint.setText("Ouverture annulée.")
+                self.hint.setText(tr("Ouverture annulée."))
             return self.computations.start(steps, f"Ouverture · {path.name}",
                                            completed=completed, failed=failed, cancelled=cancelled)
         except (DocumentFileError, OSError, ValueError) as error:
@@ -729,12 +731,12 @@ class MainWindow(QMainWindow):
                 return False
             path = Path(path).resolve()
             if any(other is not document and other.file_path == path for other in self.documents.documents):
-                raise DocumentFileError("Ce fichier est déjà utilisé par un autre document ouvert.")
+                raise DocumentFileError(tr("Ce fichier est déjà utilisé par un autre document ouvert."))
             if (selected_path or save_as or path != document.file_path) and not self.file_dialogs.confirm_overwrite(self,path):
                 return False
             save_document(document, path, registry=self.object_types)
             self.file_dialogs.remember("project",document.file_path.parent)
-            self.hint.setText(f"Enregistré : {path.name}")
+            self.hint.setText(tr('Enregistré : {0}', path.name))
             return True
         except (DocumentFileError, OSError, ValueError) as exc:
             self.report_file_error("Enregistrement impossible", exc)
@@ -742,14 +744,14 @@ class MainWindow(QMainWindow):
 
     def confirm_discard(self, document):
         dialog = QMessageBox(self)
-        dialog.setWindowTitle("Modifications non enregistrées")
+        dialog.setWindowTitle(tr("Modifications non enregistrées"))
         dialog.setIcon(QMessageBox.Icon.Warning)
-        dialog.setText(f"Le document « {document.display_name} » a été modifié.")
-        dialog.setInformativeText("Voulez-vous enregistrer les modifications avant de continuer ?")
+        dialog.setText(tr('Le document « {0} » a été modifié.', document.display_name))
+        dialog.setInformativeText(tr("Voulez-vous enregistrer les modifications avant de continuer ?"))
         dialog.setStandardButtons(QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel)
-        dialog.button(QMessageBox.StandardButton.Save).setText("Enregistrer")
-        dialog.button(QMessageBox.StandardButton.Discard).setText("Ne pas enregistrer")
-        dialog.button(QMessageBox.StandardButton.Cancel).setText("Annuler")
+        dialog.button(QMessageBox.StandardButton.Save).setText(tr("Enregistrer"))
+        dialog.button(QMessageBox.StandardButton.Discard).setText(tr("Ne pas enregistrer"))
+        dialog.button(QMessageBox.StandardButton.Cancel).setText(tr("Annuler"))
         dialog.setDefaultButton(QMessageBox.StandardButton.Cancel)
         dialog.setEscapeButton(QMessageBox.StandardButton.Cancel)
         try:
@@ -771,7 +773,7 @@ class MainWindow(QMainWindow):
         if task is not None and getattr(task.steps, "document", None) is document:
             task.cancel()
         if self.documents.blocked:
-            self.hint.setText("Terminez l’opération documentaire avant de fermer.")
+            self.hint.setText(tr("Terminez l’opération documentaire avant de fermer."))
             return False
         if document.is_modified and not self.confirm_discard(document):
             return False
@@ -786,15 +788,15 @@ class MainWindow(QMainWindow):
         return self._integrated_menu_bar
 
     def panel_toggle(self, command_id, title, widget):
-        action = QAction(title, self)
+        action = QAction(tr(title), self)
         action.setCheckable(True)
         action.setChecked(True)
         action.toggled.connect(widget.setVisible)
         return self.command_registry.adopt(command_id, action, "Fenêtre")
 
     def initialization_failed(self, message):
-        self.services.report_problem("Échec d'initialisation du viewport")
-        QMessageBox.critical(self, "Initialisation de la vue 3D", message)
+        self.services.report_problem(tr("Échec d'initialisation du viewport"))
+        QMessageBox.critical(self, tr("Initialisation de la vue 3D"), message)
 
     def rebuild_tree(self):
         self.tree_adapter.rebuild()
@@ -835,7 +837,7 @@ class MainWindow(QMainWindow):
             text = " · ".join(f"{self.viewport.document.objects[i.object_id].name} : {i.topology}" for i in items)
             self.hint.setText(text)
         elif self.viewport is not None and self.viewport.workplane is None:
-            self.hint.setText("3D · Milieu : rotation · Alt+milieu : roulis · Ctrl+milieu : panoramique · Molette : zoom")
+            self.hint.setText(tr("3D · Milieu : rotation · Alt+milieu : roulis · Ctrl+milieu : panoramique · Molette : zoom"))
 
     def update_action_states(self):
         viewport = self.viewport
@@ -864,8 +866,8 @@ class MainWindow(QMainWindow):
         copy_reason = self.clipboard_selection_error()
         for command_id in ("edit.copy", "edit.cut"):
             self.command_registry.set_enabled(command_id, editable and not copy_reason)
-            verb = "Couper" if command_id == "edit.cut" else "Copier"
-            self.command_registry.action(command_id).setToolTip(copy_reason or f"{verb} les corps entiers sélectionnés")
+            tooltip = tr("Couper les corps entiers sélectionnés") if command_id == "edit.cut" else tr("Copier les corps entiers sélectionnés")
+            self.command_registry.action(command_id).setToolTip(copy_reason or tooltip)
         self.command_registry.set_enabled("edit.paste", editable and not editing and self.object_clipboard.available)
         for command in self.command_registry:
             if command.implemented and command.category in ("Affichage", "Sélection"):
@@ -891,7 +893,8 @@ class MainWindow(QMainWindow):
                 ("edit.undo", history.can_undo if history is not None else False, "Annuler", history.undo_text if history is not None else ""),
                 ("edit.redo", history.can_redo if history is not None else False, "Rétablir", history.redo_text if history is not None else "")):
             action = self.command_registry.action(command_id)
-            action.setText(f"{label} — {detail}" if detail else label)
+            label = tr(label, context="history")
+            action.setText(f"{label} — {tr(detail)}" if detail else label)
             action.setToolTip(action.text())
             self.command_registry.set_enabled(command_id, editable and available)
         self.command_registry.set_enabled("view.normal_to_plane",
@@ -907,13 +910,13 @@ class MainWindow(QMainWindow):
             for command_id in ("object.delete", "edit.copy", "edit.cut", "edit.paste"):
                 self.command_registry.set_enabled(command_id, self.tool_sessions.editor_command_enabled(command_id))
             for command_id in ("edit.copy", "edit.cut"):
-                self.command_registry.action(command_id).setToolTip("Entités de l’éditeur actif ; champs texte prioritaires.")
+                self.command_registry.action(command_id).setToolTip(tr("Entités de l’éditeur actif ; champs texte prioritaires."))
         self.view_tools.setEnabled(ready)
         self.command_registry.set_enabled("window.view_tools", document is not None)
         if viewport is not None:
             self.command_registry.action(RENDER_COMMANDS[viewport.render_mode]).setChecked(True)
             self.render_button.setIcon(icon("wireframe" if viewport.render_mode == "Filaire" else "body"))
-            self.render_button.setToolTip(f"Style d’affichage : {viewport.render_mode}")
+            self.render_button.setToolTip(tr("Style d’affichage : {0}", tr(viewport.render_mode)))
         self.manager_pane.update_selection(objects, document.length_unit if document is not None else "mm",
                                            viewport.selection.items() if viewport is not None and viewport.selection else (),
                                            self.preferences.length_unit)
@@ -947,7 +950,7 @@ class MainWindow(QMainWindow):
         self.viewport.cancel_gesture()
         self.viewport.window_zoom = True
         self.viewport.setCursor(Qt.CursorShape.CrossCursor)
-        self.hint.setText("Zoom fenêtre : tracer un rectangle avec le bouton gauche")
+        self.hint.setText(tr("Zoom fenêtre : tracer un rectangle avec le bouton gauche"))
 
     def frame_selected(self):
         if self.selected_ids:
@@ -1018,7 +1021,7 @@ class MainWindow(QMainWindow):
             if reason:
                 raise ClipboardError(reason)
             count = self.object_clipboard.copy(self.viewport.document, self.selected_ids, cut=cut)
-            self.hint.setText(f"{count} objet(s) {'coupé(s)' if cut else 'copié(s)'} dans le presse-papiers.")
+            self.hint.setText(tr('{0} objet(s) {1} dans le presse-papiers.', count, ('coupé(s)' if cut else 'copié(s)')))
         except ClipboardError as exc:
             self.services.report_problem(str(exc))
         finally:
@@ -1033,7 +1036,7 @@ class MainWindow(QMainWindow):
             return
         try:
             ids = self.object_clipboard.paste(self.viewport.document)
-            self.hint.setText(f"{len(ids)} objet(s) collé(s). " + self.object_clipboard.last_message)
+            self.hint.setText(tr('{0} objet(s) collé(s). ', len(ids)) + self.object_clipboard.last_message)
         except ClipboardError as exc:
             self.services.report_problem(str(exc))
 
@@ -1058,7 +1061,7 @@ class MainWindow(QMainWindow):
             self.viewport.document.rename(object_id, name)
         except (ValueError, RuntimeError):
             self.tree_adapter.refresh(object_id)
-            self.services.report_problem("Renommage refusé : nom vide ou opération documentaire en cours.")
+            self.services.report_problem(tr("Renommage refusé : nom vide ou opération documentaire en cours."))
 
     def normal_to_selected(self):
         if self.tool_sessions.editing:
@@ -1075,7 +1078,7 @@ class MainWindow(QMainWindow):
         self.command_registry.action(RENDER_COMMANDS[name]).setChecked(True)
         self.viewport.set_render_mode(name)
         self.render_button.setIcon(icon("wireframe" if name == "Filaire" else "body"))
-        self.render_button.setToolTip(f"Style d’affichage : {name}")
+        self.render_button.setToolTip(tr("Style d’affichage : {0}", tr(name)))
 
     def background(self):
         selected = QColorDialog.getColor(parent=self, title="Fond du viewport",
@@ -1115,7 +1118,7 @@ class MainWindow(QMainWindow):
                 for body in objects:
                     if not isinstance(body, BodyObject) or not body.features:
                         continue
-                    functions = menu.addMenu(f"Fonctions de {body.name}")
+                    functions = menu.addMenu(tr('Fonctions de {0}', body.name))
                     for feature_id in body.features:
                         feature = document.objects.get(feature_id)
                         if not isinstance(feature, ConstructionFeature):
@@ -1203,7 +1206,7 @@ class MainWindow(QMainWindow):
         if self.tool_sessions.active:
             self.tool_sessions.end_edit() if self.tool_sessions.editing else self.tool_sessions.cancel()
         if self.documents.blocked:
-            self.hint.setText("Terminez ou annulez l’opération documentaire avant de fermer.")
+            self.hint.setText(tr("Terminez ou annulez l’opération documentaire avant de fermer."))
             event.ignore()
             return
         # Resolve every confirmation first: Cancel leaves all tabs and views intact.

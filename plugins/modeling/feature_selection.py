@@ -1,4 +1,5 @@
 """Resolve a picked face to its operation, using proven naming provenance."""
+from cadastrophe.plugin_api import tr
 from cadastrophe.core.body_history import body_result, result_at
 from cadastrophe.core.feature_model import BodyStateRef, ResultStatus
 from cadastrophe.core.feature_objects import BodyObject, ConstructionFeature, ReplayFeature
@@ -8,12 +9,12 @@ from cadastrophe.core.native_naming import subshapes
 def face_sources(document, item, point=None, *, before=None):
     body = document.objects.get(item.object_id)
     if not isinstance(body, BodyObject) or item.topology != "Face":
-        raise ValueError("Cliquez une face de la fonction à reproduire dans la vue 3D.")
+        raise ValueError(tr("Cliquez une face de la fonction à reproduire dans la vue 3D."))
     if body.revision != item.revision:
-        raise ValueError("La face sélectionnée a changé ; sélectionnez-la à nouveau.")
+        raise ValueError(tr("La face sélectionnée a changé ; sélectionnez-la à nouveau."))
     state = body_result(document, body.id)
     if state.status is not ResultStatus.READY or state.topology is None:
-        raise ValueError("Reconstruisez le corps avant de sélectionner une fonction.")
+        raise ValueError(tr("Reconstruisez le corps avant de sélectionner une fonction."))
     labels = state.topology.labels(item.shape, "Face")
     roots = {label.split(":", 1)[0] for label in labels if ":untracked:" not in label}
     candidates = [document.objects[key] for key in body.features if key in roots]
@@ -30,12 +31,12 @@ def face_sources(document, item, point=None, *, before=None):
         if local:
             candidates = local
     if len(candidates) != 1:
-        raise ValueError("Cette face ne désigne pas une fonction unique. Cliquez une autre face de la fonction ou utilisez l’arbre en complément.")
+        raise ValueError(tr("Cette face ne désigne pas une fonction unique. Cliquez une autre face de la fonction ou utilisez l’arbre en complément."))
     feature = candidates[0]
     if not isinstance(feature, ConstructionFeature) or not feature.replayable:
-        raise ValueError(f"{feature.name} ne fournit pas d’opération rejouable. Cliquez une face d’extrusion, de révolution, de balayage, de lissage ou de motif.")
+        raise ValueError(tr('{0} ne fournit pas d’opération rejouable. Cliquez une face d’extrusion, de révolution, de balayage, de lissage ou de motif.', feature.name))
     if before is not None and feature.body_id == before.body_id and body.features.index(feature.id) >= body.features.index(before.id):
-        raise ValueError("Choisissez une fonction antérieure au motif en cours de modification.")
+        raise ValueError(tr("Choisissez une fonction antérieure au motif en cours de modification."))
     return feature.id
 
 

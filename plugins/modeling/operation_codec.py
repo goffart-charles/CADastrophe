@@ -1,4 +1,5 @@
 """New recipe codecs, using the existing .cada object extension mechanism."""
+from cadastrophe.plugin_api import tr
 from dataclasses import asdict, replace
 
 from cadastrophe.core.object_types import ObjectCodec
@@ -20,7 +21,7 @@ def encode_geometry(ref):
 def decode_geometry(data):
     exact(data, "kind object_id producer_id topology entity_id part values")
     if type(data["values"]) is not list:
-        raise ValueError("Coordonnées de référence invalides.")
+        raise ValueError(tr("Coordonnées de référence invalides."))
     return GeometryReference(**dict(data, topology=decode_reference(data["topology"]), values=tuple(data["values"])))
 
 
@@ -33,11 +34,11 @@ def encode_plane(obj):
 def decode_plane(base, data):
     exact(data, "parameters error")
     if type(data["error"]) is not str:
-        raise ValueError("Diagnostic de plan invalide.")
+        raise ValueError(tr("Diagnostic de plan invalide."))
     p = data["parameters"]
     exact(p, "method distance angle reversed references")
     if type(p["references"]) is not list or len(p["references"]) > 3:
-        raise ValueError("Références de plan invalides.")
+        raise ValueError(tr("Références de plan invalides."))
     return DatumPlaneObject(**base_fields(base), reference_error_message=data["error"], parameters=PlaneParameters(**dict(p, references=tuple(decode_geometry(r) for r in p["references"]))))
 
 
@@ -54,7 +55,7 @@ def decode_revolution(base, data):
     exact(source, "sketch_id supports")
     exact(p, "axis angle reversed contours")
     if type(source["supports"]) is not list or type(p["contours"]) is not list:
-        raise ValueError("Sources de révolution invalides.")
+        raise ValueError(tr("Sources de révolution invalides."))
     supports = []
     for r in source["supports"]:
         exact(r, "body_id producer_id")
@@ -76,7 +77,7 @@ def decode_replay(base, data):
     p = data["parameters"]
     exact(p, "sources reference count spacing angle reversed merge_result")
     if type(p["sources"]) is not list or len(p["sources"]) > 128:
-        raise ValueError("Fonctions sources invalides.")
+        raise ValueError(tr("Fonctions sources invalides."))
     return ReplayFeature(**base_fields(base), body_id=data["body_id"], operation=Operation(data["operation"]),
         parameters=ReplayParameters(**dict(p, sources=tuple(p["sources"]), reference=decode_geometry(p["reference"]))))
 
@@ -101,7 +102,7 @@ def decode_shell(base, data):
     p = data["parameters"]
     exact(p, "faces thickness outward")
     if type(p["faces"]) is not list or not 1 <= len(p["faces"]) <= 512:
-        raise ValueError("Sélection de faces à ouvrir invalide.")
+        raise ValueError(tr("Sélection de faces à ouvrir invalide."))
     return ShellFeature(**base_fields(base), body_id=data["body_id"], operation=Operation(data["operation"]),
                         input_state=BodyStateRef(**data["input_state"]),
                         parameters=ShellParameters(tuple(decode_geometry(r) for r in p["faces"]), p["thickness"], p["outward"]))
@@ -124,7 +125,7 @@ def decode_draft(base, data):
     p = data["parameters"]
     exact(p, "faces neutral direction angle reversed")
     if type(p["faces"]) is not list or not 1 <= len(p["faces"]) <= 512:
-        raise ValueError("Sélection de faces à dépouiller invalide.")
+        raise ValueError(tr("Sélection de faces à dépouiller invalide."))
     return DraftFeature(**base_fields(base), body_id=data["body_id"], operation=Operation(data["operation"]),
                         input_state=BodyStateRef(**data["input_state"]),
                         parameters=DraftParameters(tuple(decode_geometry(r) for r in p["faces"]),
@@ -150,7 +151,7 @@ def decode_sweep(base, data):
     exact(p, "path transport orientation transition roll reversed contours")
     if (type(source["supports"]) is not list or type(p["contours"]) is not list
             or type(p["path"]) is not list or not 1 <= len(p["path"]) <= 512):
-        raise ValueError("Sources de balayage invalides.")
+        raise ValueError(tr("Sources de balayage invalides."))
     supports = []
     for ref in source["supports"]:
         exact(ref, "body_id producer_id")
@@ -176,14 +177,14 @@ def decode_loft(base, data):
     p = data["parameters"]
     exact(p, "mode matching sections")
     if type(p["sections"]) is not list or not 2 <= len(p["sections"]) <= 64:
-        raise ValueError("Sections de lissage invalides.")
+        raise ValueError(tr("Sections de lissage invalides."))
     sections = []
     for s in p["sections"]:
         exact(s, "source contours anchors reversed")
         source = s["source"]
         exact(source, "sketch_id supports")
         if any(type(s[key]) is not list for key in ("contours", "anchors", "reversed")) or type(source["supports"]) is not list:
-            raise ValueError("Références de section invalides.")
+            raise ValueError(tr("Références de section invalides."))
         supports = []
         for ref in source["supports"]:
             exact(ref, "body_id producer_id")
@@ -221,7 +222,7 @@ def decode_hole(base, data):
     exact(p, "form diameter depth end_condition reversed head_diameter head_depth angle positions catalog")
     if (type(source["supports"]) is not list or len(source["supports"]) > 512
             or type(p["positions"]) is not list or len(p["positions"]) > 512):
-        raise ValueError("Sources de perçage invalides.")
+        raise ValueError(tr("Sources de perçage invalides."))
     for item in source["supports"]:
         exact(item, "body_id producer_id")
     return HoleFeature(**base_fields(base), body_id=data["body_id"], operation=Operation(data["operation"]),
@@ -243,13 +244,13 @@ def decode_catalog(data):
         return None
     exact(data, "family designation version source nominal pitch dimensions unit")
     if type(data["dimensions"]) is not list or any(type(item) is not list or len(item) != 2 for item in data["dimensions"]):
-        raise ValueError("Dimensions du catalogue invalides.")
+        raise ValueError(tr("Dimensions du catalogue invalides."))
     return CatalogChoice(**dict(data, dimensions=tuple(tuple(item) for item in data["dimensions"])))
 
 
 def migrate_hole(version, data):
     if version != 2:
-        raise ValueError("Version de perçage non migrable.")
+        raise ValueError(tr("Version de perçage non migrable."))
     p = data.get("parameters")
     exact(p, "form diameter depth end_condition reversed head_diameter head_depth angle positions")
     return dict(data, parameters=dict(p, catalog=None))

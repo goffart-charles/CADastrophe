@@ -1,4 +1,5 @@
 """Checked subtractive boolean and directional through-all extent. No Qt/AIS."""
+from cadastrophe.i18n import tr
 from dataclasses import dataclass
 from itertools import product
 from math import isfinite, ulp
@@ -17,12 +18,12 @@ class CutResult:
 
     def __post_init__(self):
         if type(self.success) is not bool or self.success != (self.shape is not None):
-            raise ValueError("Seule une coupe validée peut porter une forme.")
+            raise ValueError(tr("Seule une coupe validée peut porter une forme."))
         if self.success:
             if self.diagnostics or not all(_positive_finite(v) for v in (self.volume, self.removed_volume)):
-                raise ValueError("Résultat de coupe incomplet.")
+                raise ValueError(tr("Résultat de coupe incomplet."))
         elif not self.diagnostics or self.volume is not None or self.removed_volume is not None or self.base_faces:
-            raise ValueError("Un échec exige un diagnostic sans résultat partiel.")
+            raise ValueError(tr("Un échec exige un diagnostic sans résultat partiel."))
 
     @property
     def message(self):
@@ -36,7 +37,7 @@ def failure(code, message):
 def cut_solid(base, tool, *, tolerance=1e-7, base_faces=None, trace=None, allow_disconnected=False):
     """Remove positive volume; permit multiple solids only when opted in."""
     if not _positive_finite(tolerance):
-        return failure("invalid_tolerance", "La tolérance doit être positive et finie en mm.")
+        return failure("invalid_tolerance", tr("La tolérance doit être positive et finie en mm."))
     from OCC.Core.BRep import BRep_Tool
     from OCC.Core.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut
     from OCC.Core.BRepCheck import BRepCheck_Analyzer
@@ -72,7 +73,7 @@ def cut_solid(base, tool, *, tolerance=1e-7, base_faces=None, trace=None, allow_
         builder.SetNonDestructive(True)
         builder.Build()
         if not builder.IsDone() or builder.Shape().IsNull():
-            raise ValueError("La soustraction n’a pas produit de résultat valide.")
+            raise ValueError(tr("La soustraction n’a pas produit de résultat valide."))
         return builder
 
     try:
@@ -86,26 +87,26 @@ def cut_solid(base, tool, *, tolerance=1e-7, base_faces=None, trace=None, allow_
             from .operation_effects import checked_solids
             checked_solids(base)
         if (not allow_disconnected and not valid(base)) or not tool_valid:
-            return failure("invalid_input", "L’enlèvement exige deux solides fermés et valides.")
+            return failure("invalid_input", tr("L’enlèvement exige deux solides fermés et valides."))
         tolerance = max(float(tolerance), 1e-7,
             *(BRep_Tool.Tolerance(topods.Vertex(v)) for s in (base, tool) for v in items(s, TopAbs_VERTEX)))
         initial, tool_volume = volume(base), volume(tool)
         if any(not isfinite(v) or v <= tolerance**3 for v in (initial, tool_volume)):
-            return failure("invalid_volume", "Un des solides possède un volume nul, inversé ou non fini.")
+            return failure("invalid_volume", tr("Un des solides possède un volume nul, inversé ou non fini."))
         precision = max(tolerance**3, 64*ulp(initial))
         common_shape = boolean(BRepAlgoAPI_Common).Shape()
         overlap = volume(common_shape)
         if not isfinite(overlap) or overlap < -precision:
             return failure("invalid_volume", "Le volume d’intersection n’est pas valide.")
         if overlap <= precision:
-            return failure("no_removed_material", "Aucune matière enlevée. Vérifiez le corps cible, la profondeur et le sens.")
+            return failure("no_removed_material", tr("Aucune matière enlevée. Vérifiez le corps cible, la profondeur et le sens."))
         builder = boolean(BRepAlgoAPI_Cut)
         result = builder.Shape()
         solids = items(result, TopAbs_SOLID)
         if not solids:
-            return failure("empty_result", "La coupe supprimerait entièrement le corps ; opération refusée.")
+            return failure("empty_result", tr("La coupe supprimerait entièrement le corps ; opération refusée."))
         if len(solids) != 1 and not allow_disconnected:
-            return failure("split_result", "La coupe séparerait le corps en plusieurs solides ; opération refusée.")
+            return failure("split_result", tr("La coupe séparerait le corps en plusieurs solides ; opération refusée."))
         solid = topods.Solid(solids[0]) if len(solids) == 1 else result
         if any(len(items(result, kind)) != sum(len(items(s, kind)) for s in solids) for kind in
                (TopAbs_SHELL, TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX)) or not all(valid(s) for s in solids):
@@ -115,7 +116,7 @@ def cut_solid(base, tool, *, tolerance=1e-7, base_faces=None, trace=None, allow_
         actual = volume(solid)
         removed = initial-actual
         if not isfinite(actual) or actual <= precision or removed <= precision:
-            return failure("invalid_volume", "La coupe ne produit pas un enlèvement positif et un solide restant valide.")
+            return failure("invalid_volume", tr("La coupe ne produit pas un enlèvement positif et un solide restant valide."))
         cleanup_volume = volume
         if abs(removed-overlap) > max(initial*1e-8, precision):
             # Fixed quadrature can disagree on trimmed helical BSpline faces.
@@ -128,7 +129,7 @@ def cut_solid(base, tool, *, tolerance=1e-7, base_faces=None, trace=None, allow_
             precision = max(tolerance**3, 64*ulp(initial))
             if (actual <= precision or removed <= precision or overlap <= precision
                     or abs(removed-overlap) > max(initial*1e-8, precision)):
-                return failure("volume_mismatch", "Le bilan de volume de la coupe est incohérent.")
+                return failure("volume_mismatch", tr("Le bilan de volume de la coupe est incohérent."))
         originals = items(base, TopAbs_FACE) if base_faces is None else base_faces
         preserved, final_faces = [], items(solid, TopAbs_FACE)
         for face in originals:
@@ -146,7 +147,7 @@ def cut_solid(base, tool, *, tolerance=1e-7, base_faces=None, trace=None, allow_
                 trace.operation(refinement, (solid,), refined, preserve_boundaries=True)
         return CutResult(True, refined, volume=actual, removed_volume=removed, base_faces=preserved)
     except (RuntimeError, ValueError, TypeError, ArithmeticError) as exc:
-        return failure("native_error", f"Enlèvement impossible : {exc}")
+        return failure("native_error", tr('Enlèvement impossible : {0}', exc))
 
 
 def through_all_depth(base, face, *, reversed=False, tolerance=1e-7, allow_empty=False):
@@ -156,7 +157,7 @@ def through_all_depth(base, face, *, reversed=False, tolerance=1e-7, allow_empty
     It is one-sided: material behind the sketch plane is not silently selected.
     """
     if type(reversed) is not bool or not _positive_finite(tolerance):
-        raise ValueError("Sens ou tolérance de traversée invalide.")
+        raise ValueError(tr("Sens ou tolérance de traversée invalide."))
     from OCC.Core.Bnd import Bnd_Box
     from OCC.Core.BRepBndLib import brepbndlib
     from OCC.Core.BRepAdaptor import BRepAdaptor_Surface
@@ -165,15 +166,15 @@ def through_all_depth(base, face, *, reversed=False, tolerance=1e-7, allow_empty
     from OCC.Core.TopoDS import TopoDS_Shape, topods
     if (not isinstance(base, TopoDS_Shape) or base.IsNull() or not isinstance(face, TopoDS_Shape)
             or face.IsNull() or face.ShapeType() != TopAbs_FACE):
-        raise ValueError("Une cible native et une face plane sont requises.")
+        raise ValueError(tr("Une cible native et une face plane sont requises."))
     surface = BRepAdaptor_Surface(topods.Face(face), True)
     if surface.GetType() != GeomAbs_Plane:
-        raise ValueError("La traversée exige un profil plan.")
+        raise ValueError(tr("La traversée exige un profil plan."))
     bounds = Bnd_Box()
     brepbndlib.Add(base, bounds)
     coordinates = bounds.Get()
     if not all(isfinite(value) for value in coordinates):
-        raise ValueError("Les limites du corps cible ne sont pas finies.")
+        raise ValueError(tr("Les limites du corps cible ne sont pas finies."))
     origin = surface.Plane().Location().Coord()
     sign = (-1 if face.Orientation() == TopAbs_REVERSED else 1)*(-1 if reversed else 1)
     normal = tuple(sign*v for v in surface.Plane().Axis().Direction().Coord())
@@ -182,13 +183,13 @@ def through_all_depth(base, face, *, reversed=False, tolerance=1e-7, allow_empty
     if far <= max(tolerance, 1e-7)*2:
         if allow_empty:
             return 0.
-        raise ValueError("Le corps cible est derrière le plan de coupe ; inversez la direction.")
+        raise ValueError(tr("Le corps cible est derrière le plan de coupe ; inversez la direction."))
     span = max(coordinates[i+3]-coordinates[i] for i in range(3))
     margin = max(100*max(tolerance, 1e-7), span*1e-6,
                  64*ulp(max(abs(value) for value in (*coordinates, *origin))))
     depth = far+margin
     if not _positive_finite(depth):
-        raise ValueError("La profondeur de traversée n’est pas représentable.")
+        raise ValueError(tr("La profondeur de traversée n’est pas représentable."))
     return depth
 
 

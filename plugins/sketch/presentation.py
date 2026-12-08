@@ -1,4 +1,5 @@
 """Derived native OCCT edges and point datums, never business storage."""
+from cadastrophe.plugin_api import tr
 from math import pi
 
 from OCC.Core.AIS import AIS_Point, AIS_Shape
@@ -52,9 +53,9 @@ def entity_shape(sketch, entity):
         else:
             builder = BRepBuilderAPI_MakeEdge(circle)
     else:
-        raise ValueError("Cette entité ne définit pas une arête.")
+        raise ValueError(tr("Cette entité ne définit pas une arête."))
     if not builder.IsDone():
-        raise ValueError("Impossible de construire l’arête d’esquisse.")
+        raise ValueError(tr("Impossible de construire l’arête d’esquisse."))
     return builder.Edge()
 
 

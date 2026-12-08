@@ -5,6 +5,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox,
     QHeaderView, QLabel, QLineEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
 from .themes import theme_tokens
+from ..i18n import tr
 
 PALETTE_COMMAND = "window.command_palette"
 
@@ -14,7 +15,7 @@ class CommandPalette(QDialog):
         super().__init__(parent)
         self.registry = registry
         self.setObjectName("commandPalette")
-        self.setWindowTitle("Rechercher une commande")
+        self.setWindowTitle(tr("Rechercher une commande"))
         # A modal child owns Enter/Escape without committing/cancelling a tool.
         # open() keeps the Qt loop free; no nested exec() for this palette.
         self.setWindowModality(Qt.WindowModality.WindowModal)
@@ -22,13 +23,13 @@ class CommandPalette(QDialog):
         self.setMinimumSize(560, 300)
         layout = QVBoxLayout(self)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Nom, catégorie ou raccourci…")
-        self.search.setAccessibleName("Rechercher une commande")
+        self.search.setPlaceholderText(tr("Nom, catégorie ou raccourci…"))
+        self.search.setAccessibleName(tr("Rechercher une commande"))
         self.search.setClearButtonEnabled(True)
         layout.addWidget(self.search)
         self.results = QTreeWidget()
-        self.results.setAccessibleName("Commandes trouvées")
-        self.results.setHeaderLabels(["Commande", "Catégorie", "Raccourcis", "Disponibilité"])
+        self.results.setAccessibleName(tr("Commandes trouvées"))
+        self.results.setHeaderLabels([tr("Commande"), tr("Catégorie"), tr("Raccourcis"), tr("Disponibilité")])
         self.results.setRootIsDecorated(False)
         self.results.setUniformRowHeights(True)
         self.results.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -47,8 +48,8 @@ class CommandPalette(QDialog):
         self.description.setMinimumHeight(self.fontMetrics().height() * 2)
         layout.addWidget(self.description)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        self.buttons.button(QDialogButtonBox.StandardButton.Close).setText("Fermer")
-        self.run_button = self.buttons.addButton("Exécuter", QDialogButtonBox.ButtonRole.AcceptRole)
+        self.buttons.button(QDialogButtonBox.StandardButton.Close).setText(tr("Fermer"))
+        self.run_button = self.buttons.addButton(tr("Exécuter"), QDialogButtonBox.ButtonRole.AcceptRole)
         for button in self.buttons.buttons():
             button.setAutoDefault(False)
         self.buttons.accepted.connect(self.accept)
@@ -97,12 +98,12 @@ class CommandPalette(QDialog):
     @staticmethod
     def _status(command):
         if not command.implemented:
-            return "À venir"
+            return tr("À venir")
         if not command.enabled:
-            return "Indisponible"
+            return tr("Indisponible")
         if command.action.isCheckable():
-            return "Disponible · coché" if command.action.isChecked() else "Disponible · non coché"
-        return "Disponible"
+            return tr("Disponible · coché") if command.action.isChecked() else tr("Disponible · non coché")
+        return tr("Disponible")
 
     def selected_id(self):
         item = self.results.currentItem()
@@ -117,7 +118,7 @@ class CommandPalette(QDialog):
             for command in commands:
                 shortcuts = " ; ".join(key.toString(QKeySequence.SequenceFormat.NativeText)
                                         for key in command.action.shortcuts())
-                row = QTreeWidgetItem([command.label.replace("&", ""), command.category,
+                row = QTreeWidgetItem([command.label.replace("&", ""), tr(command.category),
                                        shortcuts or "—", self._status(command)])
                 row.setData(0, Qt.ItemDataRole.UserRole, command.id)
                 row.setIcon(0, command.action.icon())
@@ -129,8 +130,8 @@ class CommandPalette(QDialog):
                 if command.id == current_id:
                     current = row
             self.results.setCurrentItem(current or self.results.topLevelItem(0))
-        self.count.setText(f"{len(commands)} résultat(s) · ↑ ↓ pour choisir · Entrée pour exécuter · Échap pour fermer"
-                           if commands else "Aucune commande trouvée. Modifiez la recherche.")
+        self.count.setText(tr('{0} résultat(s) · ↑ ↓ pour choisir · Entrée pour exécuter · Échap pour fermer', len(commands))
+                           if commands else tr("Aucune commande trouvée. Modifiez la recherche."))
         self.update_current()
 
     def update_current(self):

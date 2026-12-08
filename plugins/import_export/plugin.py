@@ -1,4 +1,5 @@
 """STEP import and modular exports, owned by a standard API v1 plugin."""
+from cadastrophe.plugin_api import tr
 from functools import partial
 from pathlib import Path
 
@@ -14,18 +15,18 @@ class ImportExportPlugin:
     def activate(self, context):
         # Fail visibly at plugin activation if installed bindings are insufficient.
         if not hasattr(STEPControl_Reader, "SetSystemLengthUnit") or not hasattr(STEPControl_Writer, "Write"):
-            raise RuntimeError("Bindings STEP avec unités indisponibles.")
+            raise RuntimeError(tr("Bindings STEP avec unités indisponibles."))
         self.context, self.dialog = context, None
         for mode, title in (("import", "Importer STEP…"), ("export", "Exporter STEP…")):
             action = context.register_action(mode + "_step", title, partial(self.open, mode),
                                              enabled_when=partial(self.available, mode))
             action.setIcon(QIcon(str(Path(__file__).with_name("icons") / f"{mode}.svg")))
             action.setIconText(title)
-            action.setToolTip("Échange STEP avec conversion d’unités, progression et annulation.")
+            action.setToolTip(tr("Échange STEP avec conversion d’unités, progression et annulation."))
         action = context.register_action("export","Exporter…",partial(self.open,"export",format_key="stl"),
                                          enabled_when=partial(self.available,"export"))
         action.setIcon(QIcon(str(Path(__file__).with_name("icons") / "export.svg")))
-        action.setToolTip("Exporter les corps en STL, STEP, OBJ, 3MF, glTF ou GLB.")
+        action.setToolTip(tr("Exporter les corps en STL, STEP, OBJ, 3MF, glTF ou GLB."))
         context.bind_action_slot("file.export","export")
         context.register_ribbon("step", "Affichage", "Échanges", ("import_step", "export"))
 

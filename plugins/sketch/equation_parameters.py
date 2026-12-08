@@ -1,4 +1,5 @@
 """Stable adapters for the existing entity parameter panel and driving cotes."""
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 from math import degrees, radians
 from cadastrophe.core.parameters import Dimension
@@ -92,7 +93,7 @@ def with_values(obj, changes):
     from OCC.Core.BRepCheck import BRepCheck_Analyzer
     for entity in sketch.entities:
         if not isinstance(entity, Point) and not BRepCheck_Analyzer(entity_shape(sketch, entity)).IsValid():
-            raise ValueError("Une équation produit une courbe d’esquisse invalide.")
+            raise ValueError(tr("Une équation produit une courbe d’esquisse invalide."))
     return replace(obj, sketch=sketch)
 
 

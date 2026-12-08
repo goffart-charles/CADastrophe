@@ -1,4 +1,5 @@
 """A unit-aware editor retaining exact mm until the displayed value changes."""
+from cadastrophe.i18n import tr
 from PySide6.QtCore import QSignalBlocker
 from .equation_input import EquationSpinBox
 from math import isfinite
@@ -24,7 +25,7 @@ class LengthSpinBox(EquationSpinBox):
     def set_internal_value(self, millimetres):
         if (type(millimetres) not in (int, float) or not self._lower_mm <= millimetres <= self._upper_mm
                 or not isfinite(millimetres)):
-            raise ValueError("Longueur hors des limites du champ.")
+            raise ValueError(tr("Longueur hors des limites du champ."))
         blocker = QSignalBlocker(self)
         self.setValue(self.units.to_display(millimetres))
         self._internal_value = millimetres

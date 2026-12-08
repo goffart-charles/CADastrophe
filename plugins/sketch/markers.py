@@ -4,6 +4,7 @@ Visual reference: SOLIDWORKS 2025 SP0, AulaVirtualTrust, Modulo 9.
 The colored masks do not overlap, so rendering order cannot hide the symbol.
 OCCT keeps the single assembly owner for selection of a relation.
 """
+from cadastrophe.plugin_api import tr
 from functools import lru_cache
 
 from OCC.Core.AIS import AIS_Point, AIS_MultipleConnectedInteractive
@@ -37,7 +38,7 @@ def symbol_pixel(kind, x, y):
                 or (5 <= x < 7 and 4 <= y < 10)
                 or (2 <= x < 10 and y == 9)
                 or (x in (2,9) and 6 <= y < 9))
-    raise ValueError(f"Symbole de relation inconnu : {kind}")
+    raise ValueError(tr('Symbole de relation inconnu : {0}', kind))
 
 
 @lru_cache(maxsize=96)

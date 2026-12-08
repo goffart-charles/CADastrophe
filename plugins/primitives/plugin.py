@@ -1,4 +1,5 @@
 """First production plugin: owned UI declarations and public document mutations."""
+from cadastrophe.plugin_api import tr
 from functools import partial
 from pathlib import Path
 
@@ -17,7 +18,7 @@ class PrimitivesPlugin:
                                              enabled_when=lambda services: services.can_start_tool)
             action.setIcon(QIcon(str(Path(__file__).with_name("icons") / f"{kind}.svg")))
             action.setIconText(title)
-            action.setToolTip(f"{title} — paramètres et aperçu dans le panneau gauche ; création annulable.")
+            action.setToolTip(tr('{0} — paramètres et aperçu dans le panneau gauche ; création annulable.', title))
         context.register_ribbon("solids", "Fonctions", "Primitives", tuple(PRIMITIVES))
 
     def create(self, kind):

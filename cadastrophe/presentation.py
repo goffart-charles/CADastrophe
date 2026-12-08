@@ -1,4 +1,5 @@
 """Small native rendering surface exposed to owned plugin presenters."""
+from cadastrophe.i18n import tr
 from weakref import ref
 
 from PySide6.QtCore import QPointF, QRect, Qt
@@ -68,7 +69,7 @@ class ToolInteractionSurface(PresentationSurface):
     def __init__(self, viewport, clicked, hovered=None):
         super().__init__(viewport)
         if viewport.tool_pick_handler is not None:
-            raise RuntimeError("Une sélection d’outil est déjà active.")
+            raise RuntimeError(tr("Une sélection d’outil est déjà active."))
         self.closed = False
         self._handler = clicked
         self._hover_handler = hovered
@@ -449,7 +450,7 @@ class PlaneEditSurface(PresentationSurface):
     def connect(self, event: str, slot):
         if self.closed or event not in ("clicked", "pressed", "released", "gesture_canceled",
                                         "pointer_moved", "pointer_left", "view_changed", "double_clicked"):
-            raise ValueError("Événement d’édition indisponible.")
+            raise ValueError(tr("Événement d’édition indisponible."))
         signal = getattr(self._viewport(), "edit_" + event)
         signal.connect(slot)
         self._connections.append((signal, slot))

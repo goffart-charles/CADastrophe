@@ -1,4 +1,5 @@
 """Reserved parameter panel session for editing an existing construction recipe."""
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QFormLayout, QLabel, QCheckBox, QComboBox
@@ -42,34 +43,34 @@ class FeatureEditSession:
         self.editor.setObjectName("extrusionFeatureEditor")
         layout, form = QVBoxLayout(self.editor), QFormLayout()
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
-        form.addRow("Esquisse", QLabel(self.document.objects[self.feature.source.sketch_id].name))
-        form.addRow("Corps", QLabel(self.document.objects[self.feature.body_id].name))
+        form.addRow(tr("Esquisse"), QLabel(self.document.objects[self.feature.source.sketch_id].name))
+        form.addRow(tr("Corps"), QLabel(self.document.objects[self.feature.body_id].name))
         labels = {Operation.NEW_BODY: "Nouveau corps", Operation.BOSS: "Ajout par extrusion", Operation.CUT: "Enlèvement de matière"}
-        form.addRow("Opération", QLabel(labels[self.feature.operation]))
+        form.addRow(tr("Opération"), QLabel(labels[self.feature.operation]))
         params = self.feature.parameters
-        form.addRow("Contours", QLabel(f"{len(params.contours)} contour(s) conservé(s)" if params.contours else "Profil complet"))
+        form.addRow("Contours", QLabel(tr('{0} contour(s) conservé(s)', len(params.contours)) if params.contours else tr("Profil complet")))
         self.condition = QComboBox()
-        self.condition.addItem("Borgne", "blind")
+        self.condition.addItem(tr("Borgne"), "blind")
         if self.feature.operation is Operation.CUT:
-            self.condition.addItem("À travers tout", "through_all")
+            self.condition.addItem(tr("À travers tout"), "through_all")
         self.condition.setCurrentIndex(self.condition.findData(params.end_condition))
-        form.addRow("Condition de fin", self.condition)
+        form.addRow(tr("Condition de fin"), self.condition)
         self.start_offset = None
         if self.feature.operation in (Operation.NEW_BODY, Operation.BOSS):
             self.start_offset = start_offset_editor(self.services.display_units, params.start_offset, changed)
-            form.addRow("Décalage du départ", self.start_offset)
+            form.addRow(tr("Décalage du départ"), self.start_offset)
         depth = params.depth if params.depth is not None else 5.
         self.depth = LengthSpinBox(self.services.display_units, 0., max(1e6, depth), depth)
         self.depth.setObjectName("extrusionDepth")
-        form.addRow("Profondeur", self.depth)
-        self.reverse = QCheckBox("Inverser la direction")
+        form.addRow(tr("Profondeur"), self.depth)
+        self.reverse = QCheckBox(tr("Inverser la direction"))
         self.reverse.setChecked(params.reversed)
-        self.reverse.setToolTip("Inverse la direction principale et, si activée, la direction opposée.")
+        self.reverse.setToolTip(tr("Inverse la direction principale et, si activée, la direction opposée."))
         form.addRow(self.reverse)
         self.opposite = OppositeDirectionFields(form, self.services.display_units, changed,
             cut=self.feature.operation is Operation.CUT, condition=params.opposite_condition, depth=params.opposite_depth)
         layout.addLayout(form)
-        hint = QLabel("L’objet est affiché à cette étape de son historique. Les fonctions suivantes sont réappliquées à la validation. Entrée : valider · Échap : annuler.")
+        hint = QLabel(tr("L’objet est affiché à cette étape de son historique. Les fonctions suivantes sont réappliquées à la validation. Entrée : valider · Échap : annuler."))
         hint.setWordWrap(True)
         layout.addWidget(hint)
         layout.addStretch()
@@ -95,9 +96,9 @@ class FeatureEditSession:
     def preview_steps(self):
         self.preview_hidden_ids, self.preview_parts = (), None
         if self.services.active_document is not self.document or self.document not in self.services.documents:
-            raise ValueError("Le document source n’est plus actif.")
+            raise ValueError(tr("Le document source n’est plus actif."))
         if set(self.document.objects) != set(self.snapshot) or any(self.document.objects[k] is not obj for k, obj in self.snapshot.items()):
-            raise ValueError("Le document a changé depuis l’ouverture de la fonction.")
+            raise ValueError(tr("Le document a changé depuis l’ouverture de la fonction."))
         condition = self.condition.currentData()
         if condition == "blind":
             if not self.depth.hasAcceptableInput():
@@ -131,7 +132,7 @@ class FeatureEditSession:
 
     def commit(self, document, preview):
         if document is not self.document or document.objects.get(self.feature.id) is not self.feature:
-            raise ValueError("La fonction source a changé.")
+            raise ValueError(tr("La fonction source a changé."))
         if self.commit_error:
             raise ValueError(self.commit_error)
         document.update_construction((self._candidate,), title=self.title,

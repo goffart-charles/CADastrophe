@@ -1,4 +1,5 @@
 """Extensible format registry and worker boundary; the shell knows no formats."""
+from cadastrophe.plugin_api import tr
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,14 +27,14 @@ class ExportRegistry:
 
     def register(self, descriptor):
         if descriptor.key in self.formats:
-            raise ValueError("Format d’export déjà enregistré.")
+            raise ValueError(tr("Format d’export déjà enregistré."))
         self.formats[descriptor.key] = descriptor
 
     def get(self, key):
         try:
             return self.formats[key]
         except KeyError:
-            raise ValueError(f"Format d’export non pris en charge : {key}.") from None
+            raise ValueError(tr('Format d’export non pris en charge : {0}.', key)) from None
 
 
 def _step(directory, output, objects, options, progress):
@@ -49,12 +50,13 @@ def _mesh_writer(writer, **fixed):
             path = Path(directory)/f"{i}.brep"
             total += path.stat().st_size
             if path.stat().st_size > MAX_SHAPE or total > MAX_TOTAL:
-                raise ValueError("Limite B-Rep dépassée (64 Mio par corps, 256 Mio au total).")
-            progress(20+int(55*i/len(objects)),f"Triangulation : {obj['name']} ({i+1}/{len(objects)})…")
+                raise ValueError(tr("Limite B-Rep dépassée (64 Mio par corps, 256 Mio au total)."))
+            progress(20 + int(55 * i / len(objects)),
+                     tr("Triangulation : {0} ({1}/{2})…", obj["name"], i + 1, len(objects)))
             mesh = triangulate(decode_shape(path.read_bytes(),ObjectType.BODY),settings)
             triangles += len(mesh.triangles)
             if triangles > MAX_TRIANGLES:
-                raise ValueError("L’export dépasse 2 millions de triangles ; réduisez la qualité.")
+                raise ValueError(tr("L’export dépasse 2 millions de triangles ; réduisez la qualité."))
             meshes.append((obj,mesh))
         progress(80,"Écriture du fichier…")
         writer(meshes,output,{**options,**fixed})
@@ -79,10 +81,10 @@ def default_registry():
 def export_file(registry, directory, output, objects, format_key, options, progress):
     descriptor = registry.get(format_key)
     if not objects or len(objects) > MAX_OBJECTS:
-        raise ValueError("Aucun corps à exporter ou limite de 10 000 corps dépassée.")
+        raise ValueError(tr("Aucun corps à exporter ou limite de 10 000 corps dépassée."))
     if Path(output).suffix.lower() not in descriptor.extensions:
-        raise ValueError("L’extension ne correspond pas au format choisi.")
+        raise ValueError(tr("L’extension ne correspond pas au format choisi."))
     result = descriptor.writer(directory,output,objects,options,progress)
     if not Path(output).is_file() or not Path(output).stat().st_size:
-        raise ValueError("Le moteur d’export n’a produit aucun fichier.")
+        raise ValueError(tr("Le moteur d’export n’a produit aucun fichier."))
     return result

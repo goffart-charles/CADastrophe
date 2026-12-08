@@ -1,4 +1,5 @@
 """Viewport selection, contextual relations, placed dimensions and Modify dialog."""
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 from math import hypot
 
@@ -269,7 +270,7 @@ class ViewTools:
         try:
             if dragged and self.position is not None:
                 if revision != self.session.document.objects[self.session.object_id].revision:
-                    raise ValueError("L’esquisse a changé pendant le placement.")
+                    raise ValueError(tr("L’esquisse a changé pendant le placement."))
                 self.session.mutate(lambda: place_constraint(self.session.document, self.session.object_id, key, self.position))
         except ValueError as exc:
             self.session.error = str(exc)
@@ -528,7 +529,7 @@ class ViewTools:
             return
         self.clear_hover()
         dialog = QDialog(self.session.surface.widget)
-        dialog.setWindowTitle("Modifier")
+        dialog.setWindowTitle(tr("Modifier"))
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         layout = QVBoxLayout(dialog)
         dimensions = [c for c in self.sketch.constraints if c.kind in DIMENSIONS]
@@ -537,7 +538,7 @@ class ViewTools:
         layout.addWidget(title)
         editor = (AngleSpinBox(constraint.value) if constraint.kind == "angle" else
                   LengthSpinBox(self.session.surface.units, 1e-9, 1e12, constraint.value))
-        editor.setAccessibleName("Modifier la cote dans la vue")
+        editor.setAccessibleName(tr("Modifier la cote dans la vue"))
         if not constraint.driven:
             editor.bind_equations(self.session.document, constraint.id, owner=self.session.object_id,
                                   unit="angle" if constraint.kind == "angle" else "length",
@@ -545,7 +546,7 @@ class ViewTools:
         external_ids = {e.geometry.id for e in self.working_sketch.external}
         if constraint.driven or all(r.entity_id in external_ids for r in constraint.refs):
             editor.setReadOnly(True)
-            layout.addWidget(QLabel("Cote de référence · le solide reste inchangé"))
+            layout.addWidget(QLabel(tr("Cote de référence · le solide reste inchangé")))
         layout.addWidget(editor)
         error = QLabel()
         error.setWordWrap(True)
@@ -564,7 +565,7 @@ class ViewTools:
         def accept():
             try:
                 if revision != self.session.document.objects[self.session.object_id].revision:
-                    raise ValueError("L’esquisse a changé ; recommencer la cotation.")
+                    raise ValueError(tr("L’esquisse a changé ; recommencer la cotation."))
                 editor.interpretText()
                 self.commit(replace(constraint, value=editor.internal_value), new=new,
                             expression=editor.equation_expression())
@@ -621,7 +622,7 @@ class ViewTools:
             button.show()
         button = QToolButton(self.toolbar)
         button.setText("↔")
-        button.setToolTip("Cotes au clic")
+        button.setToolTip(tr("Cotes au clic"))
         button.clicked.connect(lambda: self.start(True))
         self.row.addWidget(button)
         button.show()

@@ -1,4 +1,5 @@
 """One editable thread function, backed by generated profile and helix steps."""
+from cadastrophe.plugin_api import tr
 from dataclasses import replace, fields
 
 from PySide6.QtCore import QSignalBlocker
@@ -22,7 +23,7 @@ class ThreadSession(RecipePreview):
 
     def __init__(self, services, extrusions, feature=None):
         self.initialize(services, extrusions, feature)
-        self.title = "Modifier " + feature.name if feature else "Filetage / taraudage"
+        self.title = tr("Modifier {0}", feature.name) if feature else "Filetage / taraudage"
         self.body_id = feature.body_id if feature else None
         self.face_ref = feature.parameters.face if feature else None
         self.catalog_choice = feature.parameters.catalog if feature else None
@@ -48,7 +49,7 @@ class ThreadSession(RecipePreview):
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.support = QComboBox()
         self.support.setObjectName("threadSupport")
-        self.support.addItem("Choisir une face cylindrique dans la vue…", None)
+        self.support.addItem(tr("Choisir une face cylindrique dans la vue…"), None)
         self._supports = {}
         self._support_faces = {}
         for body in self.document.objects.values():
@@ -73,21 +74,21 @@ class ThreadSession(RecipePreview):
                     self._support_faces[selection] = face
             except (ValueError, RuntimeError):
                 continue
-        self.face_field = SelectionField("Choisir la paroi du trou ou la tige dans la vue 3D")
+        self.face_field = SelectionField(tr("Choisir la paroi du trou ou la tige dans la vue 3D"))
         self.face_field.setObjectName("threadFaceSelection")
         self.face_field.activated.connect(lambda: self.surface.focus() if self.surface else None)
         self.face_field.cleared.connect(lambda: self.support.setCurrentIndex(0))
-        form.addRow("Face cylindrique", self.face_field)
-        form.addRow("Ou choisir dans la liste", self.support)
+        form.addRow(tr("Face cylindrique"), self.face_field)
+        form.addRow(tr("Ou choisir dans la liste"), self.support)
         self.kind_label = QLabel()
         form.addRow(self.kind_label)
-        self.adapt_diameter = QPushButton("Reprendre le diamètre de la tige")
+        self.adapt_diameter = QPushButton(tr("Reprendre le diamètre de la tige"))
         self.adapt_diameter.setObjectName("threadAdaptDiameter")
         self.adapt_diameter.clicked.connect(self.use_support_diameter)
         form.addRow(self.adapt_diameter)
         self.catalog_size = QComboBox()
         self.catalog_size.setObjectName("threadCatalogSize")
-        form.addRow("Préréglage", self.catalog_size)
+        form.addRow(tr("Préréglage"), self.catalog_size)
         self.catalog_info = QLabel()
         self.catalog_info.setWordWrap(True)
         form.addRow(self.catalog_info)
@@ -97,8 +98,8 @@ class ThreadSession(RecipePreview):
         p = self.feature.parameters if self.feature else None
         defaults = {f.name: f.default for f in fields(ThreadParameters)}
         self.fields = {}
-        advanced = QGroupBox("Profil, départs et extrémités")
-        show_advanced = QCheckBox("Afficher les paramètres avancés")
+        advanced = QGroupBox(tr("Profil, départs et extrémités"))
+        show_advanced = QCheckBox(tr("Afficher les paramètres avancés"))
         advanced_form = QFormLayout(advanced)
         content = QWidget()
         details = QFormLayout(content)
@@ -125,9 +126,9 @@ class ThreadSession(RecipePreview):
                 control = LengthSpinBox(self.services.display_units, 0. if key in {"offset", "clearance", "root_flat", "root_radius", "lead_in", "lead_out"} else 1e-6, 1e6, value)
             control.setObjectName("thread_" + key)
             self.fields[key] = control
-            (form if key in {"diameter", "pitch", "length", "offset", "clearance"} else details).addRow(label, control)
-        self.left = QCheckBox("Pas à gauche")
-        self.reverse = QCheckBox("Partir de l’autre extrémité")
+            (form if key in {"diameter", "pitch", "length", "offset", "clearance"} else details).addRow(tr(label), control)
+        self.left = QCheckBox(tr("Pas à gauche"))
+        self.reverse = QCheckBox(tr("Partir de l’autre extrémité"))
         self.left.setChecked(p.left_handed if p else False)
         self.reverse.setChecked(p.reversed if p else False)
         form.addRow(self.left)
@@ -135,9 +136,9 @@ class ThreadSession(RecipePreview):
         form.addRow(show_advanced)
         form.addRow(advanced)
         advanced.hide()
-        hint = QLabel("Le profil et l’hélice sont générés par cette fonction. Les filets font partie du solide. "
+        hint = QLabel(tr("Le profil et l’hélice sont générés par cette fonction. Les filets font partie du solide. "
                       "Un fond plat et un fond arrondi sont exclusifs. Entrées nulles : limites droites. "
-                      "Le jeu est un décalage radial personnalisé, sans classe de tolérance implicite.")
+                      "Le jeu est un décalage radial personnalisé, sans classe de tolérance implicite."))
         hint.setWordWrap(True)
         form.addRow(hint)
         bind_fields(self, self.fields)
@@ -154,7 +155,7 @@ class ThreadSession(RecipePreview):
                 ref = self.face_ref
                 state = result_at(self.document, BodyStateRef(ref.object_id, ref.producer_id))
                 if state.shape is None:
-                    raise ValueError("Le support du filetage est indisponible à cette étape.")
+                    raise ValueError(tr("Le support du filetage est indisponible à cette étape."))
                 face = resolve(state.shape, ref.topology, state.topology or static_topology(state.shape))
                 index = next((i for i in range(1, self.support.count())
                               if self.support.itemData(i).object_id == ref.object_id
@@ -178,7 +179,7 @@ class ThreadSession(RecipePreview):
                             except ValueError:
                                 pass
         if self.feature and index < 0:
-            self.support.addItem("Support enregistré · à réparer", self.face_ref)
+            self.support.addItem(tr("Support enregistré · à réparer"), self.face_ref)
             index = self.support.count() - 1
         with QSignalBlocker(self.support):
             self.support.setCurrentIndex(max(0, index))
@@ -194,24 +195,24 @@ class ThreadSession(RecipePreview):
         self.adapt_diameter.setVisible(description is not None and not description[3])
         self.adapt_diameter.setEnabled(description is not None and not description[3])
         if self.face_ref is None:
-            self.kind_label.setText("Choisissez un trou ou une tige cylindrique.")
+            self.kind_label.setText(tr("Choisissez un trou ou une tige cylindrique."))
             self.changed()
             return
         if self.feature and self.face_ref.object_id != self.feature.body_id:
-            raise ValueError("Le support doit appartenir au même corps.")
+            raise ValueError(tr("Le support doit appartenir au même corps."))
         self.body_id = self.face_ref.object_id
         if description is not None:
             cylinder, low, high, self.internal = description
             if not self.feature or not initial:
                 self.fields["length"].set_internal_value(min(6., high - low))
-        self.kind_label.setText("Taraudage interne" if self.internal else "Filetage externe")
+        self.kind_label.setText(tr("Taraudage interne") if self.internal else tr("Filetage externe"))
         if description is not None:
             self.kind_label.setText(self.kind_label.text() + " · " + ("avant-trou Ø" if self.internal else "tige Ø")
                                     + self.services.display_units.format_length(2*cylinder.Radius()))
         saved = self.catalog_choice if initial and self.feature else None
         with QSignalBlocker(self.catalog_size):
             self.catalog_size.clear()
-            self.catalog_size.addItem("Dimensions personnalisées", None)
+            self.catalog_size.addItem(tr("Dimensions personnalisées"), None)
             for choice in thread_choices(self.internal):
                 self.catalog_size.addItem(choice.designation, choice)
             if saved is not None:
@@ -251,7 +252,7 @@ class ThreadSession(RecipePreview):
         self.parameters_changed()
 
     def parameters_changed(self, *_):
-        self.catalog_info.setText("Dimensions personnalisées" if self.catalog_choice is None else
+        self.catalog_info.setText(tr("Dimensions personnalisées") if self.catalog_choice is None else
             self.catalog_choice.designation + " · données " + self.catalog_choice.version)
         if self.catalog_choice:
             self.catalog_info.setToolTip(self.catalog_choice.source)
@@ -296,7 +297,7 @@ class ThreadSession(RecipePreview):
                         self._pick_error = ""
                         self.changed()
                         return True
-                raise ValueError("Choisissez une face cylindrique du corps source.")
+                raise ValueError(tr("Choisissez une face cylindrique du corps source."))
         except (ValueError, RuntimeError) as exc:
             self._pick_error = str(exc)
             self.changed()
@@ -320,7 +321,7 @@ class ThreadSession(RecipePreview):
         self.profile_info.setText("Avance par tour : " + units.format_length(p.lead) +
                                   " · largeur de crête : " + units.format_length(p.crest))
         if self.catalog_choice and not p.catalog_active:
-            self.catalog_info.setText("Dimensions personnalisées · origine " + self.catalog_choice.designation)
+            self.catalog_info.setText(tr("Dimensions personnalisées · origine ") + self.catalog_choice.designation)
         if p != self._key:
             body = adopted(self.document.objects[self.body_id])
             feature = replace(self.feature, parameters=p) if self.feature else ThreadFeature(

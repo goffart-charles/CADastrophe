@@ -6,6 +6,7 @@ import re
 
 from PySide6.QtCore import QObject, Signal, QLibraryInfo, QLocale, QStandardPaths, QTranslator
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+from ..i18n import current_language, tr
 
 log = logging.getLogger(__name__)
 PURPOSES = {"project", "import", "export", "directory"}
@@ -71,7 +72,14 @@ class FileDialogs(QObject):
 
     def __init__(self, directories=None, parent=None):
         super().__init__(parent)
-        install_french_translations(QApplication.instance())
+        app = QApplication.instance()
+        self.language = current_language()
+        if self.language == "fr":
+            install_french_translations(app)
+        elif (translator := getattr(app, "_cadastrophe_qt_fr_translator", None)) is not None:
+            app.removeTranslator(translator)
+            translator.deleteLater()
+            del app._cadastrophe_qt_fr_translator
         self.directories = dict(directories or {})
         self._approved_save = None
         self.startup_warning = ""
@@ -84,7 +92,7 @@ class FileDialogs(QObject):
 
     def initial_directory(self, purpose, *, writing=False):
         if purpose not in PURPOSES:
-            raise ValueError("Usage du dialogue de fichiers inconnu.")
+            raise ValueError(tr("Usage du dialogue de fichiers inconnu."))
         remembered = self.directories.get(purpose)
         if remembered and accessible_directory(Path(remembered),writing=writing):
             return Path(remembered)
@@ -98,11 +106,11 @@ class FileDialogs(QObject):
         for fallback in (documents_directory(),Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.HomeLocation))):
             if accessible_directory(fallback,writing=writing):
                 return fallback
-        raise OSError("Aucun dossier accessible n’a été trouvé. Vérifiez les droits de votre session.")
+        raise OSError(tr("Aucun dossier accessible n’a été trouvé. Vérifiez les droits de votre session."))
 
     def remember(self, purpose, directory):
         if purpose not in PURPOSES:
-            raise ValueError("Usage du dialogue de fichiers inconnu.")
+            raise ValueError(tr("Usage du dialogue de fichiers inconnu."))
         try:
             directory = Path(directory).resolve()
         except OSError as error:
@@ -130,14 +138,14 @@ class FileDialogs(QObject):
         # unless unsupported by the platform (or disabled by the test harness).
         dialog.setOption(QFileDialog.Option.DontUseNativeDialog, False)
         dialog.setOption(QFileDialog.Option.DontConfirmOverwrite, False)
-        dialog.setWindowTitle(title)
-        dialog.setLocale(QLocale("fr_FR"))
+        dialog.setWindowTitle(tr(title))
+        dialog.setLocale(QLocale("fr_FR" if self.language == "fr" else "en_US"))
         dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave if save else QFileDialog.AcceptMode.AcceptOpen)
         dialog.setFileMode(QFileDialog.FileMode.Directory if directory else
                            QFileDialog.FileMode.AnyFile if save else QFileDialog.FileMode.ExistingFile)
         dialog.setOption(QFileDialog.Option.ShowDirsOnly,directory)
         if name_filter:
-            dialog.setNameFilter(name_filter)
+            dialog.setNameFilter(tr(name_filter))
         if suffix:
             dialog.setDefaultSuffix(suffix.lstrip("."))
         dialog.setDirectory(str(folder))
@@ -148,7 +156,7 @@ class FileDialogs(QObject):
                            (QFileDialog.DialogLabel.FileType,"Type de fichier :"),
                            (QFileDialog.DialogLabel.Accept,"Sélectionner" if directory else "Enregistrer" if save else "Ouvrir"),
                            (QFileDialog.DialogLabel.Reject,"Annuler")):
-            dialog.setLabelText(label,text)
+            dialog.setLabelText(label,tr(text))
         return dialog
 
     def choose(self, parent, **options):
@@ -182,7 +190,7 @@ class FileDialogs(QObject):
         approved,self._approved_save = self._approved_save,None
         if stamp is None or approved == (path,stamp):
             return True
-        return QMessageBox.question(parent,"Remplacer le fichier existant ?",
-                                   f"Le fichier « {path.name} » existe déjà.\nVoulez-vous le remplacer ?",
+        return QMessageBox.question(parent,tr("Remplacer le fichier existant ?"),
+                                   tr('Le fichier « {0} » existe déjà.\nVoulez-vous le remplacer ?', path.name),
                                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                                    QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes

@@ -3,6 +3,7 @@
 Resolved objects are detached derived data; the document's local recipe remains
 unchanged. Missing/ambiguous names never fall back to the body's final B-Rep.
 """
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 
 from cadastrophe.core.body_history import result_at
@@ -22,7 +23,7 @@ def _check_legacy_activation(obj, document):
             producer = BodyStateRef(key, body.features[-1])
         roots = inactive_ancestors(document, producer) if producer is not None else ()
         if roots:
-            raise InactiveReferenceError("Ancien support après désactivation : réassociez son support et ses projections.", roots)
+            raise InactiveReferenceError(tr("Ancien support après désactivation : réassociez son support et ses projections."), roots)
 
 
 def _legacy_support_objects(obj, document, support_shapes=None):
@@ -32,17 +33,17 @@ def _legacy_support_objects(obj, document, support_shapes=None):
         contexts = {source.supports for feature in objects.values() if isinstance(feature, ConstructionFeature)
                     for source, _ in feature.profile_sections if source.sketch_id == obj.id}
         if len(contexts) > 1:
-            raise ValueError("Support ambigu : l’esquisse est consommée à plusieurs états producteurs.")
+            raise ValueError(tr("Support ambigu : l’esquisse est consommée à plusieurs états producteurs."))
         if not contexts or not obj.body_dependencies:
             return objects
         support_shapes = {}
         for ref in contexts.pop():
             state = result_at(document, ref)
             if state.status is not ResultStatus.READY:
-                raise ValueError("Support introuvable : état producteur à reconstruire ou en erreur.")
+                raise ValueError(tr("Support introuvable : état producteur à reconstruire ou en erreur."))
             support_shapes[ref.body_id] = state.shape
     if set(support_shapes) != set(obj.body_dependencies):
-        raise ValueError("Les états des corps supports doivent être explicites et complets.")
+        raise ValueError(tr("Les états des corps supports doivent être explicites et complets."))
     objects = dict(objects)
     for key, shape in support_shapes.items():
         revisions = {e.revision for e in obj.sketch.external if e.body_id == key}
@@ -50,7 +51,7 @@ def _legacy_support_objects(obj, document, support_shapes=None):
         if support.face_index is not None and support.plane_id == key:
             revisions.add(support.revision)
         if len(revisions) != 1 or key not in objects:
-            raise ValueError("Références de support incohérentes.")
+            raise ValueError(tr("Références de support incohérentes."))
         objects[key] = replace(objects[key], shape=shape, revision=next(iter(revisions)))
         if support.face_index is not None and support.plane_id == key:
             # The legacy support stores an index and an exact plane frame, not
@@ -68,21 +69,21 @@ def _legacy_support_objects(obj, document, support_shapes=None):
                         and abs((frame.origin-support.frame.origin).dot(normal)) <= 1e-7):
                     matches += 1
             if matches > 1:
-                raise ValueError("Support ambigu : plusieurs faces coplanaires dans l’état producteur ; réassociation nécessaire.")
+                raise ValueError(tr("Support ambigu : plusieurs faces coplanaires dans l’état producteur ; réassociation nécessaire."))
     return objects
 
 
 def input_states(obj, document, support_shapes=None):
     from cadastrophe.core.feature_model import BodyStateRef, EvaluationResult
     if support_shapes is not None and set(support_shapes) != set(obj.body_dependencies):
-        raise ValueError("Les états des corps supports doivent être explicites et complets.")
+        raise ValueError(tr("Les états des corps supports doivent être explicites et complets."))
     contexts = {source.supports for f in document.objects.values() if isinstance(f, ConstructionFeature)
                 for source, _ in f.profile_sections if source.sketch_id == obj.id}
     if len(contexts) > 1:
-        raise ValueError("Support ambigu : plusieurs états producteurs pour cette esquisse.")
+        raise ValueError(tr("Support ambigu : plusieurs états producteurs pour cette esquisse."))
     refs = next(iter(contexts)) if contexts else obj.producer_refs
     if len({r.body_id for r in refs}) != len(refs):
-        raise ValueError("Support ambigu : plusieurs états d’un même corps.")
+        raise ValueError(tr("Support ambigu : plusieurs états d’un même corps."))
     states = {}
     for ref in refs:
         provided = getattr(document, "rebuild_states", {})
@@ -96,7 +97,7 @@ def input_states(obj, document, support_shapes=None):
         else:
             state = result_at(document, ref)
         if state.status is not ResultStatus.READY:
-            raise ValueError("Support non reconstruit : " + state.message)
+            raise ValueError(tr("Support non reconstruit : ") + state.message)
         states[ref.body_id] = state
     return states
 
@@ -155,11 +156,11 @@ def resolve_object(obj, document, support_shapes=None):
     legacy += tuple(BodyStateRef(item.body_id, item.producer_id) for item in sketch.external if item.reference is None)
     roots = tuple(key for ref in legacy for key in inactive_ancestors(document, ref))
     if roots:
-        raise InactiveReferenceError("Ancien support après désactivation : réassociez son support et ses projections.", roots)
+        raise InactiveReferenceError(tr("Ancien support après désactivation : réassociez son support et ses projections."), roots)
     if support.reference is not None:
         state = states.get(support.plane_id)
         if state is None:
-            raise ValueError("Face support perdue : producteur absent de la recette.")
+            raise ValueError(tr("Face support perdue : producteur absent de la recette."))
         face = resolve_topology(document, BodyStateRef(support.plane_id, support.producer_id), support.reference, state=state)
         native = face_frame(face, support.frame.name, natural=False)
         if support.attachment == native:
@@ -180,7 +181,7 @@ def resolve_object(obj, document, support_shapes=None):
             continue
         state = states.get(item.body_id)
         if state is None:
-            raise ValueError("Référence externe perdue : producteur absent de la recette.")
+            raise ValueError(tr("Référence externe perdue : producteur absent de la recette."))
         part = resolve_topology(document, BodyStateRef(item.body_id, item.producer_id), item.reference, state=state)
         geometry = replace(project(part, item.topology, support.frame), id=item.geometry.id)
         external.append(replace(item, geometry=geometry, index=shape_map(state.shape, item.topology).FindIndex(part)))
@@ -189,7 +190,7 @@ def resolve_object(obj, document, support_shapes=None):
         from .solver import solve
         result = solve(fresh)
         if not result.success:
-            raise ValueError("Relations de références externes impossibles : "+result.message)
+            raise ValueError(tr("Relations de références externes impossibles : ")+result.message)
         fresh = result.sketch
     return replace(obj, sketch=fresh)
 
@@ -233,7 +234,7 @@ def freeze_legacy_references(document):
             try:
                 ref = refs[support.plane_id]
                 if inactive_ancestors(document, ref):
-                    raise ValueError("Un état désactivé ne prouve pas une ancienne sélection par indice.")
+                    raise ValueError(tr("Un état désactivé ne prouve pas une ancienne sélection par indice."))
                 state = result_at(document, ref)
                 body = replace(document.objects[support.plane_id], shape=state.shape, revision=support.revision)
                 if state.status is ResultStatus.READY and not face_support_status(support, body):
@@ -256,11 +257,11 @@ def freeze_legacy_references(document):
                 try:
                     ref = refs[item.body_id]
                     if inactive_ancestors(document, ref):
-                        raise ValueError("Un état désactivé ne prouve pas une ancienne projection par indice.")
+                        raise ValueError(tr("Un état désactivé ne prouve pas une ancienne projection par indice."))
                     state = result_at(document, ref)
                     shapes = shape_map(state.shape, item.topology)
                     if item.index > shapes.Size():
-                        raise ValueError("Sous-forme absente")
+                        raise ValueError(tr("Sous-forme absente"))
                     part = shapes.FindKey(item.index)
                     geometry = project(part, item.topology, support.frame)
                     actual, frozen = parameters(geometry), parameters(item.geometry)

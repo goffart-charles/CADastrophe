@@ -1,4 +1,5 @@
 """Native edge treatments with geometric references to an explicit body prefix."""
+from cadastrophe.plugin_api import tr
 from math import radians
 
 from cadastrophe.core.feature_model import Operation
@@ -39,14 +40,14 @@ def resolve_edges(shape, references):
         matches = [e for key, e in available if key[0] == ref[0]
                    and max(abs(a-b) for a, b in zip(key[1:], ref[1:])) < 2e-5]
         if len(matches) != 1:
-            raise ValueError("Arête source absente ou ambiguë après reconstruction ; choisissez-la à nouveau.")
+            raise ValueError(tr("Arête source absente ou ambiguë après reconstruction ; choisissez-la à nouveau."))
         result.append(matches[0])
     return tuple(result)
 
 
 def apply_edges(shape, operation, parameters, *, with_base_faces=False, topology=None, trace=None):
     if shape is None or shape.IsNull():
-        raise ValueError("Le corps source ne possède pas de solide disponible.")
+        raise ValueError(tr("Le corps source ne possède pas de solide disponible."))
     from OCC.Core.BRepFilletAPI import BRepFilletAPI_MakeFillet, BRepFilletAPI_MakeChamfer
     from OCC.Core.BRepCheck import BRepCheck_Analyzer
     from OCC.Core.TopExp import topexp, TopExp_Explorer
@@ -82,7 +83,7 @@ def apply_edges(shape, operation, parameters, *, with_base_faces=False, topology
                 return properties.CentreOfMass().Coord()
             adjacent = sorted(adjacent, key=side_key)
             if not adjacent:
-                raise ValueError("L’arête ne borde aucune face du solide.")
+                raise ValueError(tr("L’arête ne borde aucune face du solide."))
             face = topods.Face(adjacent[-1 if parameters.flip else 0])
             if parameters.mode == "distance_angle":
                 maker.AddDA(parameters.size, radians(parameters.angle), edge, face)
@@ -92,11 +93,11 @@ def apply_edges(shape, operation, parameters, *, with_base_faces=False, topology
         for i in range(1, maker.NbContours()+1):
             for j in range(1, maker.NbEdges(i)+1):
                 if not any(maker.Edge(i, j).IsSame(e) for e in selected):
-                    raise ValueError("Cette chaîne tangente nécessite la propagation ; sélectionnez toutes ses arêtes ou activez-la.")
+                    raise ValueError(tr("Cette chaîne tangente nécessite la propagation ; sélectionnez toutes ses arêtes ou activez-la."))
     try:
         maker.Build()
         if not maker.IsDone():
-            raise ValueError("Le traitement est impossible avec ces paramètres ; réduisez la taille ou la sélection.")
+            raise ValueError(tr("Le traitement est impossible avec ces paramètres ; réduisez la taille ou la sélection."))
         result = maker.Shape()
         explorer, solids = TopExp_Explorer(result, TopAbs_SOLID), []
         while explorer.More():
@@ -105,7 +106,7 @@ def apply_edges(shape, operation, parameters, *, with_base_faces=False, topology
         from cadastrophe.core.operation_effects import checked_solids, compound
         previous_count = len(checked_solids(shape))
         if len(solids) != previous_count:
-            raise ValueError("Le traitement ne produit pas un solide valide.")
+            raise ValueError(tr("Le traitement ne produit pas un solide valide."))
         checked_solids(result)
         result = compound(tuple(solids))
         checked_solids(result)
@@ -143,4 +144,4 @@ def apply_edges(shape, operation, parameters, *, with_base_faces=False, topology
                 trace.operation(refinement, (result,), refined, preserve_boundaries=True)
         return (refined, tuple(base_faces)) if with_base_faces else refined
     except RuntimeError as exc:
-        raise ValueError(f"Congé/chanfrein impossible : {exc}") from exc
+        raise ValueError(tr('Congé/chanfrein impossible : {0}', exc)) from exc

@@ -1,4 +1,5 @@
 """Recipe reference inspection and detached replacement, shared with plugins."""
+from cadastrophe.i18n import tr
 from dataclasses import dataclass, fields, is_dataclass, replace
 
 from .feature_model import BodyStateRef, ReferenceSlot, SketchInput, ResultStatus
@@ -130,6 +131,11 @@ def reference_entries(document, object_id):
 
 def entry_issue(document, entry, profiles):
     """Return the real resolution failure; never guess another target."""
+    return entry_diagnostic(document, entry, profiles)[0]
+
+
+def entry_diagnostic(document, entry, profiles):
+    """Return the message and whether an upstream sketch blocks this entry."""
     from .reference_geometry import resolve_reference, resolve_axis_reference, state_for, resolve_topology
     from .native_naming import resolve
     try:
@@ -139,33 +145,33 @@ def entry_issue(document, entry, profiles):
         elif entry.role == "sketch":
             sketch = document.objects.get(value.sketch_id)
             if not isinstance(sketch, SketchSourceObject):
-                raise ValueError("Esquisse absente.")
+                raise ValueError(tr("Esquisse absente."))
             error = sketch.reference_error(document)
             if error:
-                raise ValueError("Dépendance de l'esquisse : " + error)
+                return tr("Dépendance de l'esquisse : {0}", error), True
             if isinstance(owner, HoleFeature):
                 profiles.position_points(document, value.sketch_id, tuple(r.entity_id for r in owner.parameters.positions))
         elif entry.role in {"contour", "anchor"}:
             sketch = document.objects.get(entry.sketch_id)
             if not isinstance(sketch, SketchSourceObject) or value not in sketch.profile_source_ids:
-                raise ValueError("Entité de contour absente.")
+                raise ValueError(tr("Entité de contour absente."))
             error = sketch.reference_error(document)
             if error:
-                raise ValueError("Dépendance de l'esquisse : " + error)
+                return tr("Dépendance de l'esquisse : {0}", error), True
             if entry.role == "contour" and value not in profiles.selectable_contours(document, sketch.id):
-                raise ValueError("Le contour sélectionné ne définit plus une région fermée.")
+                raise ValueError(tr("Le contour sélectionné ne définit plus une région fermée."))
         elif entry.role == "function":
             source = document.objects.get(value)
             body = document.objects[owner.body_id]
             if (not isinstance(source, ConstructionFeature) or not source.replayable or not source.enabled
                     or source.body_id != owner.body_id or body.features.index(source.id) >= body.features.index(owner.id)):
-                raise ValueError("Fonction source absente, désactivée ou incompatible.")
+                raise ValueError(tr("Fonction source absente, désactivée ou incompatible."))
         elif entry.role == "edge":
             state = state_for(document, entry.slot.state)
             if owner.parameters.references:
                 resolve_topology(document, entry.slot.state, value, state=state)
             else:
-                raise ValueError("Ancienne sélection sans nom persistant : choisissez explicitement une arête.")
+                raise ValueError(tr("Ancienne sélection sans nom persistant : choisissez explicitement une arête."))
         elif entry.role == "curve":
             if value.kind == "edge":
                 state = state_for(document, BodyStateRef(value.object_id, value.producer_id))
@@ -176,25 +182,25 @@ def entry_issue(document, entry, profiles):
                 from .curve_geometry import curve_edge
                 curve_edge(document, document.objects.get(value.object_id))
             else:
-                raise ValueError("Choisissez une courbe ou une arête nommée.")
+                raise ValueError(tr("Choisissez une courbe ou une arête nommée."))
         elif entry.role == "face":
             if value.kind != "face":
-                raise ValueError("Choisissez une face du corps.")
+                raise ValueError(tr("Choisissez une face du corps."))
             state = state_for(document, BodyStateRef(value.object_id, value.producer_id))
             resolve_topology(document, BodyStateRef(value.object_id, value.producer_id), value.topology, state=state)
         else:
             if isinstance(owner, HoleFeature) and entry.role == "point" and (
                     value.kind != "sketch_point" or value.object_id != owner.sketch_id or value.part != "position"):
-                raise ValueError("Choisissez un point de l’esquisse de positionnement du perçage.")
+                raise ValueError(tr("Choisissez un point de l’esquisse de positionnement du perçage."))
             from ..geometry import WorkPlane, Vec3
             resolved = resolve_axis_reference(document, value) if entry.role == "axis" else resolve_reference(document, value)
             if entry.role in {"plane", "face"} and not isinstance(resolved, WorkPlane):
-                raise ValueError("Une face plane ou un plan est requis.")
+                raise ValueError(tr("Une face plane ou un plan est requis."))
             if entry.role == "point" and not isinstance(resolved, Vec3):
-                raise ValueError("Un point ou sommet est requis.")
-        return ""
+                raise ValueError(tr("Un point ou sommet est requis."))
+        return "", False
     except (ValueError, RuntimeError, KeyError) as exc:
-        return str(exc)
+        return str(exc), False
 
 
 def replacement_objects(document, entry, value, profiles, *, preserve_frame=True):
@@ -206,7 +212,7 @@ def replacement_objects(document, entry, value, profiles, *, preserve_frame=True
         sketch_id, contours = value
         sketch = document.objects.get(sketch_id)
         if not isinstance(sketch, SketchSourceObject) or set(contours) - set(sketch.profile_source_ids):
-            raise ValueError("Sélection de profil incompatible.")
+            raise ValueError(tr("Sélection de profil incompatible."))
         if isinstance(owner, HoleFeature):
             fresh = replace(owner, source=SketchInput(sketch_id, sketch.producer_refs),
                             parameters=replace(owner.parameters, positions=()))
@@ -216,14 +222,14 @@ def replacement_objects(document, entry, value, profiles, *, preserve_frame=True
             fresh = replaced_at(fresh, contour_path, tuple(contours))
     elif entry.role == "edge":
         if not isinstance(value, GeometryReference) or value.kind != "edge" or BodyStateRef(value.object_id, value.producer_id) != entry.slot.state:
-            raise ValueError("Choisissez une arête de l'état précédant cette fonction.")
+            raise ValueError(tr("Choisissez une arête de l'état précédant cette fonction."))
         refs = owner.parameters.references or tuple(TopologyReference("Edge", geometry=e) for e in owner.parameters.edges)
         fresh = replace(owner, parameters=replace(owner.parameters, references=tuple(value.topology if i == entry.path[-1] else ref
                                                                                   for i, ref in enumerate(refs))))
     else:
         fresh = replaced_at(owner, entry.path, value)
     if fresh.id != owner.id or fresh.expressions != owner.expressions:
-        raise ValueError("La réparation doit conserver l'identité et les équations.")
+        raise ValueError(tr("La réparation doit conserver l'identité et les équations."))
     return (fresh,)
 
 

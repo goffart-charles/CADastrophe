@@ -5,6 +5,7 @@ reinterpret a saved name against a different object or variable.
 """
 from __future__ import annotations
 
+from cadastrophe.i18n import tr
 import ast
 from dataclasses import dataclass, field
 from math import isfinite
@@ -26,16 +27,16 @@ class Expression:
 
     def __post_init__(self):
         if not isinstance(self.target, str) or not self.target:
-            raise ExpressionError("Cible d’équation absente.")
+            raise ExpressionError(tr("Cible d’équation absente."))
         if not isinstance(self.text, str) or not self.text.startswith("="):
-            raise ExpressionError("Une équation commence par =.")
+            raise ExpressionError(tr("Une équation commence par =."))
         if type(self.bindings) is not tuple or any(type(b) is not tuple or len(b) != 2 or
                 any(not isinstance(s, str) or not s for s in b) for b in self.bindings):
-            raise ExpressionError("Références d’équation invalides.")
+            raise ExpressionError(tr("Références d’équation invalides."))
         if len(dict(self.bindings)) != len(self.bindings):
-            raise ExpressionError("Référence d’équation dupliquée.")
+            raise ExpressionError(tr("Référence d’équation dupliquée."))
         if type(self.scale) not in (int, float) or not isfinite(self.scale) or self.scale <= 0:
-            raise ExpressionError("Unité d’équation invalide.")
+            raise ExpressionError(tr("Unité d’équation invalide."))
 
 
 @dataclass(frozen=True)
@@ -47,9 +48,9 @@ class Variable:
 
     def __post_init__(self):
         if not isinstance(self.name, str) or not self.name.isidentifier():
-            raise ExpressionError("Le nom d’une variable doit être un identifiant (ex. largeur).")
+            raise ExpressionError(tr("Le nom d’une variable doit être un identifiant (ex. largeur)."))
         if str(UUID(self.id)) != self.id or self.unit not in ("length", "angle", "number"):
-            raise ExpressionError("Identifiant ou unité de variable invalide.")
+            raise ExpressionError(tr("Identifiant ou unité de variable invalide."))
 
 
 @dataclass(frozen=True)
@@ -69,7 +70,7 @@ _DIMENSION = re.compile(r"\[([^\[\]\n]+)\]|([^\W\d]\w*@[^\W\d]\w*)", re.UNICODE)
 def parse(text):
     """Return a deliberately small arithmetic AST and its public name tokens."""
     if not isinstance(text, str) or len(text) > 4096:
-        raise ExpressionError("Expression trop longue ou invalide.")
+        raise ExpressionError(tr("Expression trop longue ou invalide."))
     source = text[1:] if text.startswith("=") else text
     tokens = {}
     def dimension(match):
@@ -83,20 +84,20 @@ def parse(text):
     try:
         tree = ast.parse(source, mode="eval")
     except (SyntaxError, ValueError, RecursionError) as exc:
-        raise ExpressionError("Syntaxe d’équation invalide.") from exc
+        raise ExpressionError(tr("Syntaxe d’équation invalide.")) from exc
     if len(list(ast.walk(tree))) > 512:
-        raise ExpressionError("Expression trop complexe.")
+        raise ExpressionError(tr("Expression trop complexe."))
     names = {}
     def check(node, depth=0):
         if depth > 64:
-            raise ExpressionError("Expression trop imbriquée.")
+            raise ExpressionError(tr("Expression trop imbriquée."))
         if isinstance(node, ast.Constant) and type(node.value) in (int, float):
             try:
                 finite = isfinite(node.value)
             except OverflowError:
                 finite = False
             if not finite:
-                raise ExpressionError("Nombre non fini dans l’équation.")
+                raise ExpressionError(tr("Nombre non fini dans l’équation."))
         elif isinstance(node, ast.Name):
             names[node.id] = tokens.get(node.id, node.id)
         elif isinstance(node, ast.BinOp) and type(node.op) in _BINARY:
@@ -105,7 +106,7 @@ def parse(text):
         elif isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
             check(node.operand, depth+1)
         else:
-            raise ExpressionError("Seuls les nombres, références, parenthèses et + − * / sont acceptés.")
+            raise ExpressionError(tr("Seuls les nombres, références, parenthèses et + − * / sont acceptés."))
     check(tree.body)
     return tree.body, names
 
@@ -121,7 +122,7 @@ def bind(expression, aliases):
             candidates = tuple(dict.fromkeys(aliases.get(name, ())))
             if len(candidates) != 1:
                 reason = "inconnue" if not candidates else "ambiguë"
-                raise ExpressionError(f"Référence {reason} : {name}.")
+                raise ExpressionError(tr('Référence {0} : {1}.', reason, name))
             target = candidates[0]
         bindings.append((name, target))
     from dataclasses import replace
@@ -138,17 +139,17 @@ def evaluate(nodes):
     nodes = tuple(nodes)
     by_id = {n.id: n for n in nodes}
     if len(by_id) != len(nodes):
-        raise ExpressionError("Identifiant de paramètre dupliqué.")
+        raise ExpressionError(tr("Identifiant de paramètre dupliqué."))
     values, visiting = {}, []
     def visit(key):
         if key in values:
             return values[key]
         if key not in by_id:
-            raise ExpressionError(f"Référence absente : {key}.")
+            raise ExpressionError(tr('Référence absente : {0}.', key))
         node = by_id[key]
         if key in visiting:
             path = visiting[visiting.index(key):] + [key]
-            raise ExpressionError("Dépendance circulaire : " + " → ".join(by_id[k].label for k in path))
+            raise ExpressionError(tr("Dépendance circulaire : ") + " → ".join(by_id[k].label for k in path))
         visiting.append(key)
         try:
             if node.expression is None:
@@ -163,9 +164,9 @@ def evaluate(nodes):
                     if isinstance(tree, ast.Name):
                         name = names[tree.id]
                         if name not in refs:
-                            raise ExpressionError(f"Référence inconnue : {name}.")
+                            raise ExpressionError(tr('Référence inconnue : {0}.', name))
                         if refs[name] not in by_id:
-                            raise ExpressionError(f"Référence absente : {name}.")
+                            raise ExpressionError(tr('Référence absente : {0}.', name))
                         return visit(refs[name])
                     if isinstance(tree, ast.UnaryOp):
                         value, unit = calc(tree.operand)
@@ -178,31 +179,31 @@ def evaluate(nodes):
                         if ru == "number" and lu != "number":
                             right, ru = right*exp.scale, lu
                         if lu != ru:
-                            raise ExpressionError("Addition de longueurs et d’angles incompatible.")
+                            raise ExpressionError(tr("Addition de longueurs et d’angles incompatible."))
                         unit = lu
                     elif isinstance(tree.op, ast.Mult):
                         if lu != "number" and ru != "number":
-                            raise ExpressionError("Multiplier deux dimensions n’est pas pris en charge.")
+                            raise ExpressionError(tr("Multiplier deux dimensions n’est pas pris en charge."))
                         unit = ru if lu == "number" else lu
                     else:
                         if right == 0:
-                            raise ExpressionError("Division par zéro.")
+                            raise ExpressionError(tr("Division par zéro."))
                         if ru != "number" and lu != ru:
-                            raise ExpressionError("Unités incompatibles dans la division.")
+                            raise ExpressionError(tr("Unités incompatibles dans la division."))
                         unit = "number" if lu == ru else lu
                     return _BINARY[type(tree.op)](left, right), unit
                 value, unit = calc(tree)
                 if unit == "number" and node.unit != "number":
                     value, unit = value*exp.scale, node.unit
                 if unit != node.unit:
-                    raise ExpressionError(f"Unité incompatible pour {node.label}.")
+                    raise ExpressionError(tr('Unité incompatible pour {0}.', node.label))
                 result = value, unit
             if not isfinite(result[0]):
-                raise ExpressionError("Résultat non fini.")
+                raise ExpressionError(tr("Résultat non fini."))
             values[key] = result
             return result
         except (ArithmeticError, RecursionError) as exc:
-            raise ExpressionError(f"Calcul impossible pour {node.label} : {exc}") from exc
+            raise ExpressionError(tr('Calcul impossible pour {0} : {1}', node.label, exc)) from exc
         finally:
             visiting.pop()
     for node in nodes:
@@ -217,9 +218,9 @@ def expression_record(expression):
 
 def read_expression(record):
     if type(record) is not dict or set(record) != {"target", "text", "bindings", "scale"} or type(record["bindings"]) is not list:
-        raise ExpressionError("Enregistrement d’équation invalide.")
+        raise ExpressionError(tr("Enregistrement d’équation invalide."))
     if any(type(pair) is not list for pair in record["bindings"]):
-        raise ExpressionError("Références d’équation invalides.")
+        raise ExpressionError(tr("Références d’équation invalides."))
     result = Expression(record["target"], record["text"], tuple(tuple(p) for p in record["bindings"]), record["scale"])
     parse(result.text)
     return result

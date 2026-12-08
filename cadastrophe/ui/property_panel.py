@@ -1,4 +1,5 @@
 """Common parameter panel and collapsible sections, hosted by interactive tools."""
+from cadastrophe.i18n import tr
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QFormLayout, QToolButton,
     QLabel, QDialogButtonBox, QScrollArea, QFrame, QSizePolicy)
@@ -67,11 +68,11 @@ class PropertyPanel(QWidget):
         layout.addWidget(scroll, 1)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         accept = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
-        accept.setText("Valider")
+        accept.setText(tr("Valider"))
         accept.setProperty("role", "accept")
         accept.setIcon(icon("check"))
         cancel = self.buttons.button(QDialogButtonBox.StandardButton.Cancel)
-        cancel.setText("Annuler")
+        cancel.setText(tr("Annuler"))
         cancel.setProperty("role", "cancel")
         cancel.setIcon(icon("cancel"))
         self.buttons.accepted.connect(self.accepted.emit)

@@ -1,4 +1,5 @@
 """One generating-volume contract for ordinary and transformed operations."""
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 from hashlib import sha256
 from cadastrophe.core.feature_model import BodyStateRef, Operation
@@ -22,7 +23,7 @@ def generating_volumes(service, document, feature, previous, trace):
 def generating_volumes_steps(service, document, feature, previous, trace):
     if not feature.enabled:
         from cadastrophe.core.feature_model import InactiveReferenceError
-        raise InactiveReferenceError("La fonction source est désactivée : " + feature.name, (feature.id,))
+        raise InactiveReferenceError(tr("La fonction source est désactivée : ") + feature.name, (feature.id,))
     p = feature.parameters
     if isinstance(feature, ThreadFeature):
         from cadastrophe.core.thread_geometry import thread_tools_steps
@@ -46,13 +47,13 @@ def generating_volumes_steps(service, document, feature, previous, trace):
     support_shapes = {ref.body_id: states[ref].shape for ref in feature.support_refs if ref in states}
     faces = service.region_faces(document, feature.sketch_id, contour_ids=p.contours, support_shapes=support_shapes)
     if not faces.regions:
-        raise ValueError("Sélectionnez au moins un profil fermé valide.")
+        raise ValueError(tr("Sélectionnez au moins un profil fermé valide."))
     effects = []
     if isinstance(feature, SweepFeature):
         from cadastrophe.core.sweep import sweep_face_steps
         from .sweep_path import resolve_path
         if len(faces.regions) != 1:
-            raise ValueError("Choisissez une seule région fermée pour le balayage.")
+            raise ValueError(tr("Choisissez une seule région fermée pour le balayage."))
         for region in faces.regions:
             path = resolve_path(service._profiles, document, p, region.face)
             shape = yield from sweep_face_steps(region.face, path, p, tolerance=faces.tolerance, trace=trace)
@@ -76,7 +77,7 @@ def generating_volumes_steps(service, document, feature, previous, trace):
                 raise ValueError(result.message)
             effects.append(VolumeEffect(feature.operation, result.shape, trace.topology, (feature.id, str(len(effects))), feature.id))
     else:
-        raise ValueError("Cette fonction ne fournit pas de volume générateur compatible.")
+        raise ValueError(tr("Cette fonction ne fournit pas de volume générateur compatible."))
     return tuple(effects)
 
 
@@ -98,7 +99,7 @@ def replay_steps(service, document, feature, previous, trace):
     def source_effects(source):
         if not source.enabled:
             from cadastrophe.core.feature_model import InactiveReferenceError
-            raise InactiveReferenceError("La fonction source est désactivée : " + source.name, (source.id,))
+            raise InactiveReferenceError(tr("La fonction source est désactivée : ") + source.name, (source.id,))
         if source.id in cached:
             return cached[source.id]
         state = state_for(document, BodyStateRef(owner.id, source.id))
@@ -152,7 +153,7 @@ def replay_steps(service, document, feature, previous, trace):
             try:
                 shape = apply_effects(shape, (transformed,), trace=trace, merge_result=params.merge_result)
             except (ValueError, RuntimeError) as exc:
-                raise ValueError(f"Occurrence {index+1}, {source.name} : {exc}") from exc
+                raise ValueError(tr('Occurrence {0}, {1} : {2}', index+1, source.name, exc)) from exc
             generated.append(transformed)
             yield len(generated), max(1, len(transforms)*len(effects)), f"Occurrence {index+1} · {source.name}"
     return shape, tuple(generated)

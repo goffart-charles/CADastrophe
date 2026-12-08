@@ -1,4 +1,5 @@
 """Explicit persistent relations and driving dimensions in the parameter panel."""
+from cadastrophe.plugin_api import tr
 from cadastrophe.plugin_api import ErrorLabel
 from dataclasses import replace
 from math import hypot, degrees
@@ -36,7 +37,7 @@ class ConstraintPanel(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
         self.diagnostic = QLabel()
         self.diagnostic.setWordWrap(True)
-        self.diagnostic.setAccessibleName("État des contraintes")
+        self.diagnostic.setAccessibleName(tr("État des contraintes"))
         self.body_layout.addWidget(self.diagnostic)
 
     @property
@@ -44,25 +45,25 @@ class ConstraintPanel(QWidget):
         return self.session.view_tools.working_sketch if self.session.view_tools is not None else self.session.document.objects[self.session.object_id].sketch
 
     def _build(self):
-        self.group = QGroupBox("Propriétés · Relations")
+        self.group = QGroupBox(tr("Propriétés · Relations"))
         layout = QVBoxLayout(self.group)
         layout.setContentsMargins(6, 6, 6, 6)
         layout.setSpacing(4)
         layout.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
-        header = QLabel("Entités sélectionnées")
+        header = QLabel(tr("Entités sélectionnées"))
         header.setStyleSheet("font-weight: 600;")
         layout.addWidget(header)
         self.selected_list = QListWidget()
-        self.selected_list.setAccessibleName("Références sélectionnées dans la vue")
+        self.selected_list.setAccessibleName(tr("Références sélectionnées dans la vue"))
         self.selected_list.setMaximumHeight(self.fontMetrics().height()*4)
         self.selected_list.setMinimumHeight(self.fontMetrics().height()*2)
         self.selected_list.setProperty("role", "selectionReferences")
         layout.addWidget(self.selected_list)
-        self.selection_help = QLabel("Ctrl : ajouter une référence\nCtrl+Alt+clic : privilégier un solide superposé.")
+        self.selection_help = QLabel(tr("Ctrl : ajouter une référence\nCtrl+Alt+clic : privilégier un solide superposé."))
         self.selection_help.setWordWrap(True)
         layout.addWidget(self.selection_help)
         self.axis = QComboBox()
-        self.axis.setAccessibleName("Orientation de la cotation intelligente")
+        self.axis.setAccessibleName(tr("Orientation de la cotation intelligente"))
         for label, key in (("Orientation automatique", "auto"), ("Distance alignée", "aligned"),
                            ("Distance horizontale", "horizontal"), ("Distance verticale", "vertical")):
             self.axis.addItem(label, key)
@@ -76,16 +77,16 @@ class ConstraintPanel(QWidget):
                     tools.moved(*self.session.pointer)
         self.axis.currentIndexChanged.connect(align)
         layout.addWidget(self.axis)
-        header = QLabel("Relations existantes")
+        header = QLabel(tr("Relations existantes"))
         header.setStyleSheet("font-weight: 600;")
         layout.addWidget(header)
         self.list = QListWidget()
-        self.list.setAccessibleName("Contraintes de l’esquisse")
+        self.list.setAccessibleName(tr("Contraintes de l’esquisse"))
         self.list.setMaximumHeight(self.fontMetrics().height()*6)
         self.list.setMinimumHeight(self.fontMetrics().height()*3)
         self.list.currentRowChanged.connect(self._load)
         layout.addWidget(self.list)
-        header = QLabel("Ajouter des relations")
+        header = QLabel(tr("Ajouter des relations"))
         header.setStyleSheet("font-weight: 600;")
         layout.addWidget(header)
         self.context_widget = QWidget()
@@ -95,7 +96,7 @@ class ConstraintPanel(QWidget):
         layout.addWidget(self.context_widget)
         self._context_key = None
         self.advanced = QToolButton()
-        self.advanced.setText("Paramètres et références")
+        self.advanced.setText(tr("Paramètres et références"))
         self.advanced.setCheckable(True)
         self.advanced.setArrowType(Qt.ArrowType.RightArrow)
         self.advanced.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
@@ -105,7 +106,7 @@ class ConstraintPanel(QWidget):
         self.form.setContentsMargins(0, 0, 0, 0)
         self.form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
         self.kind = QComboBox()
-        self.kind.setAccessibleName("Type de contrainte")
+        self.kind.setAccessibleName(tr("Type de contrainte"))
         for key, label in LABELS.items():
             if key not in STRUCTURAL_RELATIONS:
                 self.kind.addItem(label, key)
@@ -113,16 +114,16 @@ class ConstraintPanel(QWidget):
         for combo in (self.kind, self.first, self.second):
             combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             combo.setMinimumContentsLength(10)
-        self.first.setAccessibleName("Première référence de contrainte")
-        self.second.setAccessibleName("Seconde référence de contrainte")
+        self.first.setAccessibleName(tr("Première référence de contrainte"))
+        self.second.setAccessibleName(tr("Seconde référence de contrainte"))
         units = self.session.surface.units
         self.value = LengthSpinBox(units, 1e-9, 1e12, 10)
-        self.value.setAccessibleName("Valeur de la cote")
+        self.value.setAccessibleName(tr("Valeur de la cote"))
         self.angle_value = AngleSpinBox()
         self.value.bind_equations(self.session.document, "new", owner=self.session.object_id,
                                   scale=units.to_internal(1.))
         self.angle_value.bind_equations(self.session.document, "new", owner=self.session.object_id, unit="angle")
-        self.angle_value.setAccessibleName("Valeur de la cote angulaire")
+        self.angle_value.setAccessibleName(tr("Valeur de la cote angulaire"))
         self.fixed_u = LengthSpinBox(units, -1e12, 1e12, 0)
         self.fixed_v = LengthSpinBox(units, -1e12, 1e12, 0)
         for label, control in (("Relation", self.kind), ("Élément 1", self.first), ("Élément 2", self.second),
@@ -133,9 +134,9 @@ class ConstraintPanel(QWidget):
         self.advanced.toggled.connect(self.form_container.setVisible)
         self.advanced.toggled.connect(lambda checked: self.advanced.setArrowType(Qt.ArrowType.DownArrow if checked else Qt.ArrowType.RightArrow))
         row = QHBoxLayout()
-        self.add = QPushButton("Ajouter")
-        self.modify = QPushButton("Modifier")
-        self.remove = QPushButton("Supprimer")
+        self.add = QPushButton(tr("Ajouter"))
+        self.modify = QPushButton(tr("Modifier"))
+        self.remove = QPushButton(tr("Supprimer"))
         for control, callback in ((self.add, self.add_constraint), (self.modify, self.update_constraint),
                                    (self.remove, self.remove_constraint)):
             control.clicked.connect(callback)
@@ -143,15 +144,15 @@ class ConstraintPanel(QWidget):
                 row.addWidget(control)
         layout.addLayout(row)
         layout.addWidget(self.remove)
-        self.link = QPushButton("Lier les points communs")
-        self.link.setToolTip("Créer explicitement des coïncidences entre les extrémités déjà confondues de cette esquisse.")
+        self.link = QPushButton(tr("Lier les points communs"))
+        self.link.setToolTip(tr("Créer explicitement des coïncidences entre les extrémités déjà confondues de cette esquisse."))
         self.link.clicked.connect(self.link_common_points)
         layout.addWidget(self.link)
         self.message = ErrorLabel()
         self.message.setWordWrap(True)
         layout.addWidget(self.message)
         self.message.hide()
-        note = QLabel("Cotation : sélectionner, puis placer dans la vue.\nDouble-clic sur une cote : modifier sa valeur.\nGlisser son annotation : déplacer l’affichage.")
+        note = QLabel(tr("Cotation : sélectionner, puis placer dans la vue.\nDouble-clic sur une cote : modifier sa valeur.\nGlisser son annotation : déplacer l’affichage."))
         note.setWordWrap(True)
         note.setProperty("role", "secondaryText")
         layout.addWidget(note)
@@ -191,13 +192,13 @@ class ConstraintPanel(QWidget):
                     item = QListWidgetItem(f"{LABELS[c.kind]}{suffix}" + (f" · D{dimension_number}" if c.kind in DIMENSIONS else ""))
                     if c.driven:
                         item.setText(item.text()+" · mesure")
-                        item.setToolTip("Cote de mesure, pilotée par les sources et les paramètres du motif.")
+                        item.setToolTip(tr("Cote de mesure, pilotée par les sources et les paramètres du motif."))
                     if c.id in self._diagnosis.conflicts and self._diagnosis.termination == "conflict":
                         item.setText(item.text()+" · contradiction")
-                        item.setToolTip("Cette relation appartient à une contradiction linéaire prouvée. Sélectionnez-la pour la modifier ou la supprimer.")
+                        item.setToolTip(tr("Cette relation appartient à une contradiction linéaire prouvée. Sélectionnez-la pour la modifier ou la supprimer."))
                     elif c.id in self._diagnosis.redundant:
                         item.setText(item.text()+" · redondance locale")
-                        item.setToolTip("Cette relation n’ajoute pas de contrainte indépendante au voisinage de la configuration actuelle.")
+                        item.setToolTip(tr("Cette relation n’ajoute pas de contrainte indépendante au voisinage de la configuration actuelle."))
                     item.setData(Qt.ItemDataRole.UserRole, c.id)
                     self.list.addItem(item)
                     if c.id == key:
@@ -232,9 +233,9 @@ class ConstraintPanel(QWidget):
         if tools is None:
             return
         refs = tuple(tools.refs)
-        self.selection_help.setText("Cotation : cliquer les entités, puis dans le vide pour placer.\nÉchap : retirer la dernière référence."
+        self.selection_help.setText(tr("Cotation : cliquer les entités, puis dans le vide pour placer.\nÉchap : retirer la dernière référence.")
                                     if tools.mode == "dimension" else
-                                    "Ctrl : ajouter une référence\nCtrl+Alt+clic : privilégier un solide superposé.")
+                                    tr("Ctrl : ajouter une référence\nCtrl+Alt+clic : privilégier un solide superposé."))
         self.selected_list.clear()
         for ref in refs:
             try:
@@ -251,7 +252,7 @@ class ConstraintPanel(QWidget):
             widget = self.context_grid.takeAt(0).widget()
             widget.deleteLater()
         if not kinds:
-            label = QLabel("Sélectionnez une entité ou deux références compatibles.")
+            label = QLabel(tr("Sélectionnez une entité ou deux références compatibles."))
             label.setWordWrap(True)
             self.context_grid.addWidget(label, 0, 0)
         for index, key in enumerate(kinds):
@@ -259,7 +260,7 @@ class ConstraintPanel(QWidget):
             button.setText(LABELS[key])
             button.setIcon(relation_icon(key,self.session.surface.pixel_ratio,self.session.surface.preferences.theme))
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-            button.setAccessibleName("Ajouter " + LABELS[key])
+            button.setAccessibleName(tr("Ajouter ") + LABELS[key])
             button.setToolTip(LABELS[key])
             color = "#8bd69a" if self.session.surface.preferences.theme == "dark" else "#287d35"
             button.setStyleSheet("QToolButton { color: " + color + "; text-align: left; padding: 3px; }")
@@ -376,7 +377,7 @@ class ConstraintPanel(QWidget):
                 self.fixed_v.set_internal_value(c.value.v)
         except ValueError as exc:
             self._loaded_editable = False
-            self.message.setText(f"Valeur hors de la plage d’édition : {exc}")
+            self.message.setText(tr('Valeur hors de la plage d’édition : {0}', exc))
             self.modify.setEnabled(False)
             return
         finally:

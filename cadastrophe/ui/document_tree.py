@@ -1,4 +1,5 @@
 """A tree projection of Document; it owns no CAD objects or selection state."""
+from cadastrophe.i18n import tr
 from weakref import ref
 from PySide6.QtCore import QObject, Qt, QSignalBlocker, Signal, QEvent
 from PySide6.QtGui import QColor, QBrush
@@ -98,9 +99,9 @@ class DocumentTreeAdapter(QObject):
         root = QTreeWidgetItem(self.tree, [f"{self.document.display_name} · {self.document.length_unit}"])
         root.setToolTip(0, str(self.document.file_path or self.document.name))
         root.setIcon(0, icon("document"))
-        self.planes = QTreeWidgetItem(root, ["Plans de référence"])
+        self.planes = QTreeWidgetItem(root, [tr("Plans de référence")])
         single_body = sum(obj.kind is ObjectType.BODY for obj in self.document.objects.values()) == 1
-        self.bodies = None if single_body else QTreeWidgetItem(root, ["Corps"])
+        self.bodies = None if single_body else QTreeWidgetItem(root, [tr("Corps")])
         for branch in (self.planes, self.bodies):
             if branch is not None:
                 branch.setIcon(0, icon("folder"))
@@ -313,9 +314,9 @@ class DocumentTreeAdapter(QObject):
         if position is not None and position.feature_id in self.items:
             anchor = self.items[position.feature_id]
             parent = anchor.parent()
-            marker = QTreeWidgetItem(["── Repère d’insertion ──"])
+            marker = QTreeWidgetItem([tr("── Repère d’insertion ──")])
             marker.setFlags(Qt.ItemFlag.ItemIsEnabled)
-            marker.setToolTip(0, "Les nouvelles fonctions sont insérées ici. Revenir à la fin pour terminer la consultation.")
+            marker.setToolTip(0, tr("Les nouvelles fonctions sont insérées ici. Revenir à la fin pour terminer la consultation."))
             parent.insertChild(parent.indexOfChild(anchor) + int(position.after), marker)
             self._history_marker = marker
 

@@ -1,4 +1,5 @@
 """Cooperative Qt jobs: one native operation per event turn, no event pumping."""
+from cadastrophe.i18n import tr
 from PySide6.QtCore import QObject, QTimer, Signal, Qt
 from PySide6.QtWidgets import QProgressDialog
 
@@ -13,7 +14,7 @@ class Computation(QObject):
         self.completed, self.failed, self.cancelled = completed, failed, cancelled
         self.outcome = "running"
         self._advancing = self._cancel_requested = False
-        self.dialog = QProgressDialog(title, "Annuler", 0, 0, parent)
+        self.dialog = QProgressDialog(tr(title), tr("Annuler"), 0, 0, parent)
         self.dialog.setWindowTitle(title)
         self.dialog.setWindowModality(Qt.WindowModality.NonModal)
         if preserve_focus:
@@ -101,7 +102,7 @@ class Computations(QObject):
             close = getattr(steps, "close", None)
             if close is not None:
                 close()
-            raise ValueError("Un calcul est déjà en cours.")
+            raise ValueError(tr("Un calcul est déjà en cours."))
         self.active = task = Computation(self.window, steps, title, **callbacks)
         task.finished.connect(self._finished)
         self.changed.emit()

@@ -1,4 +1,5 @@
 """X5 new-body or additive extrusion through the common reserved session."""
+from cadastrophe.plugin_api import tr
 from dataclasses import fields, replace
 from uuid import uuid4
 
@@ -65,52 +66,53 @@ class ExtrusionSession:
         layout.setContentsMargins(0, 0, 0, 0)
         form = QFormLayout()
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
-        self.source = SelectionField("Cliquer puis sélectionner une esquisse")
+        self.source = SelectionField(tr("Cliquer puis sélectionner une esquisse"))
         self.source.setObjectName("extrusionSketch")
-        self.region = SelectionField("Cliquer dans les régions à extruder")
+        self.region = SelectionField(tr("Cliquer dans les régions à extruder"))
         self.region.setObjectName("extrusionContour")
         self.depth = self.create_extent_editor()
         self.depth.setObjectName("extrusionDepth")
-        self.reverse = QCheckBox("Inverser la direction")
+        self.reverse = QCheckBox(tr("Inverser la direction"))
         self.reverse.setObjectName("extrusionReverse")
-        self.merge = QCheckBox("Fusionner le résultat", self.editor)
+        self.merge = QCheckBox(tr("Fusionner le résultat"), self.editor)
         self.merge.setObjectName("extrusionMerge")
-        self.body = SelectionField("Automatique · cliquer pour choisir une cible")
+        self.body = SelectionField(tr("Automatique · cliquer pour choisir une cible"))
         self.body.setObjectName("extrusionBody")
-        form.addRow("Esquisse", self.source)
-        form.addRow("Contour", self.region)
+        form.addRow(tr("Esquisse"), self.source)
+        form.addRow(tr("Contour"), self.region)
         self.add_geometry_fields(form, changed)
         if self.is_cut and self.uses_end_condition:
             self.condition = QComboBox()
             self.condition.setObjectName("cutEndCondition")
-            self.condition.addItem("Borgne", "blind")
-            self.condition.addItem("À travers tout", "through_all")
-            form.addRow("Condition de fin", self.condition)
+            self.condition.addItem(tr("Borgne"), "blind")
+            self.condition.addItem(tr("À travers tout"), "through_all")
+            form.addRow(tr("Condition de fin"), self.condition)
             self.condition.currentIndexChanged.connect(self._condition_changed)
         elif self.uses_end_condition:
-            form.addRow("Condition de fin", QLabel("Borgne"))
+            form.addRow(tr("Condition de fin"), QLabel(tr("Borgne")))
         self.start_offset = None
         if self.uses_end_condition and not self.is_cut:
             self.start_offset = start_offset_editor(self.services.display_units, 0., changed)
-            form.addRow("Décalage du départ", self.start_offset)
-        form.addRow(self.extent_label, self.depth)
+            form.addRow(tr("Décalage du départ"), self.start_offset)
+        form.addRow(tr(self.extent_label), self.depth)
         form.addRow(self.reverse)
         self.opposite = None
         if self.uses_end_condition:
-            self.reverse.setToolTip("Inverse la direction principale et, si activée, la direction opposée.")
+            self.reverse.setToolTip(tr("Inverse la direction principale et, si activée, la direction opposée."))
             self.opposite = OppositeDirectionFields(form, self.services.display_units, changed, cut=self.is_cut)
         if self.is_cut:
             self.merge.hide()
         else:
             form.addRow(self.merge)
-        form.addRow("Corps cible", self.body)
-        self.operation = QLabel("Enlèvement de matière" if self.is_cut else "Fusion automatique")
-        form.addRow("Opération", self.operation)
+        form.addRow(tr("Corps cible"), self.body)
+        self.operation = QLabel(tr("Enlèvement de matière") if self.is_cut else tr("Fusion automatique"))
+        form.addRow(tr("Opération"), self.operation)
         self.merge.setChecked(True)
         layout.addLayout(form)
-        hint = QLabel("Cliquez à l’intérieur des zones dans la vue 3D pour les ajouter à l’extrusion. "
+        hint = QLabel(tr("Cliquez à l’intérieur des zones dans la vue 3D pour les ajouter à l’extrusion. "
                       "Cliquez à nouveau pour retirer une zone. "
-                      "Milieu : rotation · Ctrl+milieu : déplacement · Molette : zoom.")
+                      "Milieu : rotation · Ctrl+milieu : déplacement · Molette : zoom."))
+        hint.setObjectName("extrusionSelectionHint")
         hint.setWordWrap(True)
         layout.addWidget(hint)
         layout.addStretch()
@@ -246,7 +248,7 @@ class ExtrusionSession:
         previous = self.source.value
         obj = self.document.objects.get(key)
         if key is not None and not isinstance(obj, SketchSourceObject):
-            raise ValueError("Sélectionnez une esquisse de ce document.")
+            raise ValueError(tr("Sélectionnez une esquisse de ce document."))
         self.source.set_value(key, obj.name if obj is not None else "")
         self.region.set_value(None)
         self.selected_regions = ()
@@ -293,7 +295,7 @@ class ExtrusionSession:
         for key in keys:
             found = next(((i, holes) for i, (outer, holes) in enumerate(self.regions, 1) if outer.id == key), None)
             if found is None:
-                raise ValueError("Cette région n’appartient pas à l’esquisse sélectionnée.")
+                raise ValueError(tr("Cette région n’appartient pas à l’esquisse sélectionnée."))
             index, holes = found
             labels.append(f"Région {index}" + (f" · {len(holes)} ouverture(s)" if holes else ""))
         self.selected_regions = tuple(keys)
@@ -305,7 +307,7 @@ class ExtrusionSession:
 
     def _merge_changed(self, checked):
         self.body.setEnabled(checked)
-        self.operation.setText("Fusion automatique" if checked else "Nouveau corps")
+        self.operation.setText(tr("Fusion automatique") if checked else tr("Nouveau corps"))
         self._pick_error = ""
         if self.target == "body":
             self.activate("contour")
@@ -317,7 +319,7 @@ class ExtrusionSession:
             from cadastrophe.core.history_position import context_object
             obj = context_object(self.document, obj)
         if key is not None and (obj is None or obj.kind is not ObjectType.BODY or obj.shape is None):
-            raise ValueError("Sélectionnez un corps solide disponible.")
+            raise ValueError(tr("Sélectionnez un corps solide disponible."))
         self.body.set_value(key, obj.name if obj is not None else "")
         self._pick_error = ""
         self.activate("contour")
@@ -336,7 +338,7 @@ class ExtrusionSession:
         if self._profile_error:
             raise ValueError(self._profile_error)
         if not self.selected_regions:
-            raise ValueError("Choisissez une ou plusieurs régions à extruder ; leurs ouvertures seront conservées.")
+            raise ValueError(tr("Choisissez une ou plusieurs régions à extruder ; leurs ouvertures seront conservées."))
         end_condition = self.condition.currentData() if self.is_cut else "blind"
         if end_condition == "blind" and not self.depth.hasAcceptableInput():
             raise ValueError(self.depth.equation_error or "Saisissez une profondeur positive valide.")
@@ -372,7 +374,7 @@ class ExtrusionSession:
             part.base_faces, self.document.objects[part.target_id].transparency if part.target_id is not None else 0.)
             for part in self._result.parts)
         count = sum(part.target_id is None for part in self._result.parts)
-        self.operation.setText("Enlèvement de matière" if self.is_cut else ("Ajout de matière" if self.preview_hidden_ids else "")
+        self.operation.setText(tr("Enlèvement de matière") if self.is_cut else ("Ajout de matière" if self.preview_hidden_ids else "")
             + (" + " if self.preview_hidden_ids and count else "")
             + (f"{count} nouveau(x) corps" if count else ""))
         if self.is_cut:
@@ -402,7 +404,7 @@ class ExtrusionSession:
         contexts = {source.supports for obj in document.objects.values() if isinstance(obj, ConstructionFeature)
                     for source, _ in obj.profile_sections if source.sketch_id == sketch.id}
         if len(contexts) > 1:
-            raise ValueError("Support ambigu : plusieurs états producteurs pour cette esquisse.")
+            raise ValueError(tr("Support ambigu : plusieurs états producteurs pour cette esquisse."))
         if contexts:
             supports = next(iter(contexts))  # Reusing a sketch retains its original support, never a later face.
         index = 1 + sum(isinstance(obj, ExtrusionFeature) for obj in document.objects.values())
@@ -454,7 +456,7 @@ class ExtrusionSession:
 
     def commit(self, document, preview):
         if document is not self.document:
-            raise ValueError("Le document source a changé.")
+            raise ValueError(tr("Le document source a changé."))
         objects, results, prefixes = self.construction(preview)
         document.update_construction(objects, title=self.title, results=results, prefixes=prefixes)
         document.set_visible(self.source.value, False)
@@ -478,7 +480,7 @@ def start_offset_editor(units, value, changed):
     limit = max(1e6, abs(value))
     widget = LengthSpinBox(units, -limit, limit, value)
     widget.setObjectName("extrusionStartOffset")
-    widget.setToolTip("Distance signée depuis le plan de l’esquisse, dans la direction de l’extrusion.")
+    widget.setToolTip(tr("Distance signée depuis le plan de l’esquisse, dans la direction de l’extrusion."))
     widget.valueChanged.connect(changed)
     widget.lineEdit().textEdited.connect(changed)
     return widget

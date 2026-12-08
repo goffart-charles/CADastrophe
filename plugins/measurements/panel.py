@@ -1,4 +1,5 @@
 """Measurements, material selection and personal catalog following selection."""
+from cadastrophe.plugin_api import tr
 from cadastrophe.plugin_api import DecimalSpinBox
 from PySide6.QtCore import Qt, QTimer, QSignalBlocker
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QLabel, QComboBox, QLineEdit,
@@ -24,7 +25,7 @@ class MeasurementsPanel(QWidget):
         self.scroll_area.setWidget(content)
         outer.addWidget(self.scroll_area)
         layout = QVBoxLayout(content)
-        title = QLabel("Mesures")
+        title = QLabel(tr("Mesures"))
         layout.addWidget(title)
         self.mode = QComboBox()
         for key, (name, _) in MODES.items():
@@ -38,46 +39,46 @@ class MeasurementsPanel(QWidget):
         self.selection.setTextFormat(Qt.TextFormat.PlainText)
         self.selection.setWordWrap(True)
         layout.addWidget(self.selection)
-        layout.addWidget(QLabel("Résultat"))
+        layout.addWidget(QLabel(tr("Résultat")))
         self.result = QLineEdit()
         self.result.setReadOnly(True)
-        self.result.setAccessibleName("Résultat de la mesure")
+        self.result.setAccessibleName(tr("Résultat de la mesure"))
         layout.addWidget(self.result)
         self.detail = QLabel()
         self.detail.setTextFormat(Qt.TextFormat.PlainText)
         self.detail.setWordWrap(True)
         layout.addWidget(self.detail)
-        self.recalculate = QPushButton("Recalculer")
+        self.recalculate = QPushButton(tr("Recalculer"))
         self.recalculate.clicked.connect(self.refresh)
         layout.addWidget(self.recalculate)
-        self.material_group = QGroupBox('Matériau des corps sélectionnés')
+        self.material_group = QGroupBox(tr('Matériau des corps sélectionnés'))
         material_layout = QFormLayout(self.material_group)
         self.material_choice = QComboBox()
-        self.material_choice.setAccessibleName('Bibliothèque de matériaux')
-        self.material_choice.setToolTip('Choisissez un matériau ou saisissez un nom et une masse volumique personnalisés.')
-        material_layout.addRow('Bibliothèque', self.material_choice)
+        self.material_choice.setAccessibleName(tr('Bibliothèque de matériaux'))
+        self.material_choice.setToolTip(tr('Choisissez un matériau ou saisissez un nom et une masse volumique personnalisés.'))
+        material_layout.addRow(tr('Bibliothèque'), self.material_choice)
         self.material_name = QLineEdit()
         self.material_name.setMaxLength(200)
-        self.material_name.setAccessibleName('Nom du matériau')
+        self.material_name.setAccessibleName(tr('Nom du matériau'))
         self.density = DecimalSpinBox()
         self.density.setRange(.000001, 1e12)
         self.density.setDecimals(6)
         self.density.setValue(1000.)
         self.density.setSuffix(' kg/m³')
-        self.density.setAccessibleName('Masse volumique du matériau')
-        material_layout.addRow('Nom', self.material_name)
-        material_layout.addRow('Masse volumique', self.density)
-        density_hint = QLabel('Les valeurs proposées sont indicatives ; adaptez-les à votre nuance.')
+        self.density.setAccessibleName(tr('Masse volumique du matériau'))
+        material_layout.addRow(tr('Nom'), self.material_name)
+        material_layout.addRow(tr('Masse volumique'), self.density)
+        density_hint = QLabel(tr('Les valeurs proposées sont indicatives ; adaptez-les à votre nuance.'))
         density_hint.setWordWrap(True)
         material_layout.addRow(density_hint)
-        self.save_material = QPushButton('Enregistrer comme matériau personnel')
+        self.save_material = QPushButton(tr('Enregistrer comme matériau personnel'))
         material_layout.addRow(self.save_material)
         self.material_feedback = QLabel()
         self.material_feedback.setWordWrap(True)
         self.material_feedback.setTextFormat(Qt.TextFormat.PlainText)
         material_layout.addRow(self.material_feedback)
-        self.apply_material = QPushButton('Appliquer aux corps sélectionnés')
-        self.clear_material = QPushButton('Retirer le matériau')
+        self.apply_material = QPushButton(tr('Appliquer aux corps sélectionnés'))
+        self.clear_material = QPushButton(tr('Retirer le matériau'))
         material_layout.addRow(self.apply_material)
         material_layout.addRow(self.clear_material)
         self.apply_material.clicked.connect(self.assign_material)
@@ -89,7 +90,7 @@ class MeasurementsPanel(QWidget):
         self.save_material.clicked.connect(self.store_material)
         self.populate_materials()
         if self.services.material_library.error:
-            set_feedback(self.material_feedback, 'Bibliothèque personnelle indisponible : ' + self.services.material_library.error)
+            set_feedback(self.material_feedback, tr('Bibliothèque personnelle indisponible : ') + self.services.material_library.error)
         self._material_selection = None
         layout.addWidget(self.material_group)
         layout.addStretch()
@@ -135,7 +136,7 @@ class MeasurementsPanel(QWidget):
     def populate_materials(self):
         with QSignalBlocker(self.material_choice):
             self.material_choice.clear()
-            self.material_choice.addItem('Matériau personnalisé…', None)
+            self.material_choice.addItem(tr('Matériau personnalisé…'), None)
             custom = self.services.material_library.custom_materials
             for material in self.services.material_library.materials:
                 suffix = ' — personnel' if material in custom else ''
@@ -159,7 +160,7 @@ class MeasurementsPanel(QWidget):
             if material is not None:
                 self.density.setValue(material.density_kg_m3)
         error = self.services.material_library.error
-        set_feedback(self.material_feedback, 'Bibliothèque personnelle indisponible : ' + error if error else '',
+        set_feedback(self.material_feedback, tr('Bibliothèque personnelle indisponible : ') + error if error else '',
                      'error' if error else 'info')
         self.update_material_buttons()
         if material is None:
@@ -170,7 +171,7 @@ class MeasurementsPanel(QWidget):
             material = Material(self.material_name.text(), self.density.value())
             self.services.material_library.add(material)
             self.populate_materials()
-            set_feedback(self.material_feedback, 'Matériau enregistré dans votre bibliothèque personnelle.', 'info')
+            set_feedback(self.material_feedback, tr('Matériau enregistré dans votre bibliothèque personnelle.'), 'info')
         except (OSError, ValueError, RuntimeError) as exc:
             set_feedback(self.material_feedback, str(exc))
 
@@ -208,10 +209,10 @@ class MeasurementsPanel(QWidget):
         document = self.services.active_document
         self.recalculate.setEnabled(document is not None and self.services.editable)
         if document is None:
-            self.detail.setText("Aucun document ouvert.")
+            self.detail.setText(tr("Aucun document ouvert."))
             return
         if not self.services.editable:
-            self.detail.setText("Terminez ou annulez l’outil ou l’opération documentaire avant de mesurer.")
+            self.detail.setText(tr("Terminez ou annulez l’outil ou l’opération documentaire avant de mesurer."))
             return
         try:
             items = self.services.selection_items

@@ -1,4 +1,5 @@
 """Sketch recipes with associative patterns and an optional embedded reference image."""
+from cadastrophe.plugin_api import tr
 from base64 import b64decode, b64encode
 from binascii import Error as Base64Error
 from dataclasses import fields
@@ -20,7 +21,7 @@ TYPE_ID = "cadastrophe.sketch.sketch"
 
 def _vec3(value):
     if type(value) is not list or len(value) != 3:
-        raise ValueError("Trois coordonnées de repère sont requises.")
+        raise ValueError(tr("Trois coordonnées de repère sont requises."))
     for component in value:
         finite(component)
     return Vec3(*value)
@@ -36,10 +37,10 @@ def _decode_plane(data):
         return None
     _fields(data, "name origin u v")
     if type(data["name"]) is not str or not data["name"].strip():
-        raise ValueError("Nom de repère invalide.")
+        raise ValueError(tr("Nom de repère invalide."))
     origin, u, v = (_vec3(data[key]) for key in ("origin", "u", "v"))
     if abs(u.norm()-1) > 1e-10 or abs(v.norm()-1) > 1e-10:
-        raise ValueError("Le repère doit être orthonormé.")
+        raise ValueError(tr("Le repère doit être orthonormé."))
     return WorkPlane(data["name"], origin, u, v)
 
 
@@ -63,20 +64,20 @@ def encode(obj):
 def decode(base, data):
     _fields(data, "support entities constraints external patterns reference_image")
     if base.kind is not ObjectType.FEATURE or base.shape is not None:
-        raise ValueError("Une esquisse est un objet logique sans B-Rep.")
+        raise ValueError(tr("Une esquisse est un objet logique sans B-Rep."))
     support = data["support"]
     _fields(support, "plane_id revision frame face_index producer_id reference attachment")
     frame = support["frame"]
     _fields(frame, "name origin u v")
     if type(frame["name"]) is not str or not frame["name"].strip():
-        raise ValueError("Nom de repère invalide.")
+        raise ValueError(tr("Nom de repère invalide."))
     origin, u, v = (_vec3(frame[key]) for key in ("origin", "u", "v"))
     if abs(u.norm() - 1) > 1e-10 or abs(v.norm() - 1) > 1e-10:
-        raise ValueError("Le repère doit être orthonormé.")
+        raise ValueError(tr("Le repère doit être orthonormé."))
     plane = WorkPlane(frame["name"], origin, u, v)
     entities = data["entities"]
     if type(entities) is not list or len(entities) > 50_000:
-        raise ValueError("Liste d’entités invalide ou trop volumineuse.")
+        raise ValueError(tr("Liste d’entités invalide ou trop volumineuse."))
     sketch = Sketch(PlaneSupport(support["plane_id"], plane, support["revision"], support["face_index"],
                                  support["producer_id"], decode_reference(support["reference"]), _decode_plane(support["attachment"])),
                     tuple(_decode_entity(entity) for entity in entities), id=base.id,
@@ -92,22 +93,22 @@ def validate_references(obj, objects):
     # status, rather than silently reattaching. An existing non-plane is corrupt.
     expected = ObjectType.REFERENCE_PLANE if obj.sketch.support.face_index is None else ObjectType.BODY
     if target is not None and target.kind is not expected:
-        raise ValueError("La référence de support ne désigne pas un plan.")
+        raise ValueError(tr("La référence de support ne désigne pas un plan."))
     for e in obj.sketch.external:
         body = objects.get(e.body_id)
         if body is not None and body.kind is not ObjectType.BODY:
-            raise ValueError("La référence externe ne désigne pas un solide.")
+            raise ValueError(tr("La référence externe ne désigne pas un solide."))
 
 
 def _decode_constraints(data):
     if type(data) is not list or len(data) > 50_000:
-        raise ValueError("Liste de contraintes invalide ou trop volumineuse.")
+        raise ValueError(tr("Liste de contraintes invalide ou trop volumineuse."))
     return tuple(decode_constraint(c) for c in data)
 
 
 def _decode_external(data):
     if type(data) is not list or len(data) > 50_000:
-        raise ValueError("Liste de références externes invalide.")
+        raise ValueError(tr("Liste de références externes invalide."))
     result = []
     for e in data:
         _fields(e, "body_id revision topology index geometry producer_id reference")
@@ -125,12 +126,12 @@ def _decode_patterns(data):
     from .patterns import SketchPattern
     from .entity_codec import _vec2
     if type(data) is not list or len(data) > 256:
-        raise ValueError("Liste de motifs d’esquisse invalide ou trop volumineuse.")
+        raise ValueError(tr("Liste de motifs d’esquisse invalide ou trop volumineuse."))
     result = []
     for item in data:
         _fields(item, "id entity_ids mode count du dv center angle")
         if type(item["entity_ids"]) is not list:
-            raise ValueError("Liste de sources du motif invalide.")
+            raise ValueError(tr("Liste de sources du motif invalide."))
         result.append(SketchPattern(**dict(item, center=_vec2(item["center"]))))
     return tuple(result)
 
@@ -157,16 +158,16 @@ def _decode_image(data):
     _fields(data, "png center width angle")
     value = data["png"]
     if type(value) is not str or len(value) > 4*((MAX_REFERENCE_IMAGE_BYTES+2)//3):
-        raise ValueError("Image de référence invalide ou trop volumineuse.")
+        raise ValueError(tr("Image de référence invalide ou trop volumineuse."))
     try:
         png = b64decode(value, validate=True)
     except (Base64Error, ValueError) as exc:
-        raise ValueError("Image de référence invalide.") from exc
+        raise ValueError(tr("Image de référence invalide.")) from exc
     from .entity_codec import _vec2
     image = ReferenceImage(png, _vec2(data["center"]), data["width"], data["angle"])
     from PySide6.QtGui import QImage
     if QImage.fromData(png, "PNG").isNull():
-        raise ValueError("Image de référence PNG illisible.")
+        raise ValueError(tr("Image de référence PNG illisible."))
     return image
 
 
@@ -177,7 +178,7 @@ def migrate_sketch(version, data):
         _fields(data, "support entities constraints external patterns reference_image")
         return data
     if version != 8:
-        raise ValueError(f"Version du type {TYPE_ID} non prise en charge : {version}.")
+        raise ValueError(tr('Version du type {0} non prise en charge : {1}.', TYPE_ID, version))
     _fields(data, "support entities constraints external patterns")
     return dict(data, reference_image=None)
 

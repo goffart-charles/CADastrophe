@@ -1,4 +1,5 @@
 """Sweeps use the common profile, target-body and detached-preview lifecycle."""
+from cadastrophe.plugin_api import tr
 from PySide6.QtWidgets import QComboBox, QListWidget, QWidget, QHBoxLayout, QPushButton, QLabel
 from cadastrophe.plugin_api import EquationSpinBox as QDoubleSpinBox
 
@@ -20,7 +21,7 @@ class SweepSession(RevolutionSession):
 
     def __init__(self, services, extrusions, profiles, *, cut=False, feature=None):
         super().__init__(services, extrusions, profiles, cut=cut, feature=feature)
-        self.title = "Modifier "+feature.name if feature else "Balayage soustractif" if self.is_cut else "Balayage additif"
+        self.title = tr("Modifier {0}", feature.name) if feature else "Balayage soustractif" if self.is_cut else "Balayage additif"
         self.path_references = feature.parameters.path if feature else ()
         self._choosing_source = False
 
@@ -33,14 +34,14 @@ class SweepSession(RevolutionSession):
         return field
 
     def add_geometry_fields(self, form, changed):
-        self.path_field = SelectionField("Cliquer sur les courbes du parcours dans leur ordre")
+        self.path_field = SelectionField(tr("Cliquer sur les courbes du parcours dans leur ordre"))
         self.path_field.setObjectName("sweepPath")
         self.path_field.activated.connect(lambda: self.activate("path"))
         self.path_field.cleared.connect(lambda: self.set_path(()))
-        form.addRow("Parcours", self.path_field)
+        form.addRow(tr("Parcours"), self.path_field)
         self.path_sketch = QComboBox()
         self.path_sketch.setObjectName("sweepPathSketch")
-        self.path_sketch.addItem("Ou choisir une esquisse ou une courbe…", None)
+        self.path_sketch.addItem(tr("Ou choisir une esquisse ou une courbe…"), None)
         from cadastrophe.core.curve_model import CurveObject
         for obj in self.document.objects.values():
             if isinstance(obj, SketchSourceObject) and any(e.kind != "point" for e in obj.sketch.entities):
@@ -57,33 +58,33 @@ class SweepSession(RevolutionSession):
         row = QHBoxLayout(controls)
         row.setContentsMargins(0, 0, 0, 0)
         for label, callback in (("Monter", lambda: self.move_path(-1)), ("Descendre", lambda: self.move_path(1)), ("Retirer", self.remove_path)):
-            button = QPushButton(label)
+            button = QPushButton(tr(label))
             button.clicked.connect(callback)
             row.addWidget(button)
         form.addRow(controls)
         p = self.feature.parameters if self.feature else None
         self.transport = QComboBox()
         for label, value in (("Frenet corrigé", "corrected"), ("Frenet", "frenet"), ("Repère fixe · sections parallèles", "fixed")):
-            self.transport.addItem(label, value)
+            self.transport.addItem(tr(label), value)
         self.orientation = QComboBox()
-        self.orientation.addItem("Normale au parcours", "normal")
-        self.orientation.addItem("Conserver l’inclinaison du profil", "keep")
+        self.orientation.addItem(tr("Normale au parcours"), "normal")
+        self.orientation.addItem(tr("Conserver l’inclinaison du profil"), "keep")
         self.transition = QComboBox()
-        self.transition.addItem("Intersection des tronçons", "right")
-        self.transition.addItem("Rotation autour du coude", "round")
+        self.transition.addItem(tr("Intersection des tronçons"), "right")
+        self.transition.addItem(tr("Rotation autour du coude"), "round")
         for label, widget, value in (("Transport", self.transport, p.transport if p else "corrected"),
                                     ("Orientation", self.orientation, p.orientation if p else "normal"),
                                     ("Raccords", self.transition, p.transition if p else "right")):
             widget.setCurrentIndex(widget.findData(value))
             widget.currentIndexChanged.connect(changed)
-            form.addRow(label, widget)
+            form.addRow(tr(label), widget)
 
     def create_editor(self, parent, changed):
         editor = ExtrusionSession.create_editor(self, parent, changed)
         editor.setObjectName("sweepFeatureEditor")
         self.roll = self.depth
         self.roll.setObjectName("sweepRoll")
-        self.reverse.setText("Inverser le parcours")
+        self.reverse.setText(tr("Inverser le parcours"))
         if self.feature:
             self.choose_source(self.feature.sketch_id)
             if self.feature.parameters.contours:
@@ -93,12 +94,11 @@ class SweepSession(RevolutionSession):
             self.merge.hide()
         else:
             self.reverse.setChecked(False)
-        for label in editor.findChildren(QLabel):
-            if label.text().startswith("Cliquez à l’intérieur des zones"):
-                label.setText("Choisissez un profil fermé, puis les courbes du parcours dans leur ordre. "
-                              "Son début doit être dans le plan du profil. Les boutons réordonnent les courbes. "
-                              "Inverser déplace la section à l’autre extrémité du même parcours. "
-                              "Milieu : rotation · Ctrl+milieu : déplacement · Molette : zoom.")
+        hint = editor.findChild(QLabel, "extrusionSelectionHint")
+        hint.setText(tr("Choisissez un profil fermé, puis les courbes du parcours dans leur ordre. "
+                     "Son début doit être dans le plan du profil. Les boutons réordonnent les courbes. "
+                     "Inverser déplace la section à l’autre extrémité du même parcours. "
+                     "Milieu : rotation · Ctrl+milieu : déplacement · Molette : zoom."))
         self.refresh_path()
         editor.setFocusProxy(self.roll if self.source.value is not None else self.source)
         if self.source.value is not None:
@@ -155,7 +155,7 @@ class SweepSession(RevolutionSession):
     def add_path(self, ref):
         ref = self.reference_for_edit(ref)
         if ref.kind not in {"edge", "sketch_curve", "curve"}:
-            raise ValueError("Choisissez une courbe de construction, une courbe d’esquisse ou une arête nommée.")
+            raise ValueError(tr("Choisissez une courbe de construction, une courbe d’esquisse ou une arête nommée."))
         self.set_path(tuple(r for r in self.path_references if r != ref) if ref in self.path_references else (*self.path_references, ref))
 
     def move_path(self, delta):
@@ -207,7 +207,7 @@ class SweepSession(RevolutionSession):
 
     def geometry_parameters(self):
         if not self.roll.hasAcceptableInput():
-            raise ValueError("Saisissez une rotation de profil valide.")
+            raise ValueError(tr("Saisissez une rotation de profil valide."))
         self.roll.interpretText()
         return SweepParameters(self.path_references, self.transport.currentData(), self.orientation.currentData(),
                                self.transition.currentData(), self.roll.value(), self.reverse.isChecked(), self.selected_regions)

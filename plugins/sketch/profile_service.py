@@ -1,4 +1,5 @@
 """Read-only plugin service consumed through ApplicationServices.service()."""
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 from .objects import SketchObject,support_status
 from .profiles import analyze,Diagnostic
@@ -11,10 +12,10 @@ class SketchProfiles:
 
     def _object(self,document,sketch_id):
         if self.closed:
-            raise RuntimeError("Le service de profils est fermé.")
+            raise RuntimeError(tr("Le service de profils est fermé."))
         obj = document.objects.get(sketch_id)
         if not isinstance(obj,SketchObject):
-            raise ValueError("Sélectionnez une esquisse de ce document.")
+            raise ValueError(tr("Sélectionnez une esquisse de ce document."))
         return obj
 
     def analyze(self,document,sketch_id,*,support_shapes=None,**options):
@@ -115,7 +116,7 @@ class SketchProfiles:
         for key in entity_ids:
             entity = entities.get(key)
             if entity is None or type(entity) is Point:
-                raise ValueError("Courbe du parcours absente ; sélectionnez-la à nouveau.")
+                raise ValueError(tr("Courbe du parcours absente ; sélectionnez-la à nouveau."))
             edge = entity_shape(obj.sketch, entity)
             if type(entity) is Arc and entity.sweep < 0:
                 from OCC.Core.TopoDS import topods
@@ -133,9 +134,9 @@ class SketchProfiles:
         points = {e.id: e for e in obj.sketch.all_entities if e.kind == "point"}
         keys = entity_ids or tuple(points)
         if not keys or len(keys) > 512:
-            raise ValueError("L’esquisse doit fournir de 1 à 512 points de positionnement.")
+            raise ValueError(tr("L’esquisse doit fournir de 1 à 512 points de positionnement."))
         if any(key not in points for key in keys):
-            raise ValueError("Point de positionnement absent ; réparez sa référence.")
+            raise ValueError(tr("Point de positionnement absent ; réparez sa référence."))
         return obj.sketch.support.frame, tuple((key, obj.sketch.to_world(points[key].position)) for key in keys)
 
     def close(self):
@@ -167,11 +168,11 @@ class SketchProfiles:
             return
         item = obj.sketch.external[path[-1]]
         if item.reference is None:
-            raise ValueError("Ancienne projection sans nom persistant : choisissez une nouvelle référence.")
+            raise ValueError(tr("Ancienne projection sans nom persistant : choisissez une nouvelle référence."))
         state = state_for(document, BodyStateRef(item.body_id, item.producer_id))
         geometry = project(resolve_topology(document, BodyStateRef(item.body_id, item.producer_id), item.reference, state=state), item.topology, obj.sketch.support.frame)
         if type(geometry) is not type(item.geometry):
-            raise ValueError("La projection a changé de type géométrique.")
+            raise ValueError(tr("La projection a changé de type géométrique."))
 
     def replace_reference(self, document, sketch_id, path, reference, *, preserve_frame=True):
         from cadastrophe.core.operation_model import GeometryReference
@@ -184,7 +185,7 @@ class SketchProfiles:
         from .support_repair import reassociation_objects
         obj = self._object(document, sketch_id)
         if not isinstance(reference, GeometryReference):
-            raise ValueError("Choisissez une référence persistante.")
+            raise ValueError(tr("Choisissez une référence persistante."))
         if path == ("sketch", "support"):
             if reference.kind == "plane":
                 target = document.objects[reference.object_id]
@@ -195,18 +196,18 @@ class SketchProfiles:
                 face = resolve_topology(document, BodyStateRef(reference.object_id, reference.producer_id), reference.topology, state=state)
                 support = from_face_state(document, reference.object_id, face, reference.producer_id)
             else:
-                raise ValueError("Le support doit être un plan ou une face plane.")
+                raise ValueError(tr("Le support doit être un plan ou une face plane."))
             return reassociation_objects(document, sketch_id, support, preserve_frame=preserve_frame, validate=False)
         old = obj.sketch.external[path[-1]]
         expected = {"Edge": "edge", "Vertex": "vertex"}[old.topology]
         if reference.kind != expected:
-            raise ValueError("La projection doit conserver son type de référence.")
+            raise ValueError(tr("La projection doit conserver son type de référence."))
         state = state_for(document, BodyStateRef(reference.object_id, reference.producer_id))
         shape = resolve_topology(document, BodyStateRef(reference.object_id, reference.producer_id), reference.topology, state=state)
         from .external import project, shape_map
         geometry = project(shape, old.topology, obj.sketch.support.frame)
         if type(geometry) is not type(old.geometry):
-            raise ValueError("La nouvelle projection doit conserver le type géométrique utilisé par les contraintes.")
+            raise ValueError(tr("La nouvelle projection doit conserver le type géométrique utilisé par les contraintes."))
         geometry = replace(geometry, id=old.geometry.id)
         fresh_item = replace(old, body_id=reference.object_id, producer_id=reference.producer_id,
                              reference=reference.topology, revision=document.objects[reference.object_id].revision,
@@ -217,7 +218,7 @@ class SketchProfiles:
             from .solver import solve
             solved = solve(fresh.sketch)
             if not solved.success:
-                raise ValueError("La nouvelle projection est incompatible avec les relations : " + solved.message)
+                raise ValueError(tr("La nouvelle projection est incompatible avec les relations : ") + solved.message)
             fresh = replace(fresh, sketch=solved.sketch)
         updates = [fresh]
         for feature in document.objects.values():

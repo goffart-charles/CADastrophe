@@ -1,4 +1,5 @@
 """One explicit repair session over existing recipes and native prefix previews."""
+from cadastrophe.plugin_api import tr
 from PySide6.QtCore import Qt, QSignalBlocker
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QLabel, QTreeWidget, QTreeWidgetItem, QComboBox, QPushButton, QCheckBox
 
@@ -7,7 +8,7 @@ from cadastrophe.core.feature_model import BodyStateRef, ResultStatus
 from cadastrophe.core.feature_objects import BodyObject, ConstructionFeature, SketchSourceObject, EdgeFeature, HoleFeature
 from cadastrophe.core.operation_model import GeometryReference
 from cadastrophe.core.body_history import result_at, body_result, last_valid_result, validate_graph, affected_bodies
-from cadastrophe.core.reference_repair import reference_entries, entry_issue, replacement_objects, related_objects, error_sources
+from cadastrophe.core.reference_repair import reference_entries, entry_issue, entry_diagnostic, replacement_objects, related_objects, error_sources
 from cadastrophe.core.native_naming import capture, subshapes
 from cadastrophe.core.computation import complete, cooperative_required
 
@@ -64,7 +65,7 @@ class ReferenceRepairSession:
         self.summary.setWordWrap(True)
         layout.addWidget(self.summary)
         self.references = QTreeWidget()
-        self.references.setHeaderLabels(("Référence", "Cible", "État"))
+        self.references.setHeaderLabels((tr("Référence"), tr("Cible"), tr("État")))
         self.references.setRootIsDecorated(False)
         self.references.currentItemChanged.connect(self.entry_changed)
         layout.addWidget(self.references)
@@ -77,15 +78,15 @@ class ReferenceRepairSession:
         self.replacement = QComboBox()
         self.replacement.currentIndexChanged.connect(self.highlight_replacement)
         layout.addWidget(self.replacement)
-        self.choose = QPushButton("Choisir ce remplacement")
+        self.choose = QPushButton(tr("Choisir ce remplacement"))
         self.choose.clicked.connect(self.choose_replacement)
         layout.addWidget(self.choose)
-        self.preserve = QCheckBox("Conserver l’orientation du repère d’esquisse")
+        self.preserve = QCheckBox(tr("Conserver l’orientation du repère d’esquisse"))
         self.preserve.setChecked(True)
         layout.addWidget(self.preserve)
-        hint = QLabel("Sélectionnez une ligne, puis son remplacement. Vous pouvez aussi cliquer dans la vue "
+        hint = QLabel(tr("Sélectionnez une ligne, puis son remplacement. Vous pouvez aussi cliquer dans la vue "
                       "sur l’état producteur affiché. Chaque choix reste temporaire jusqu’à la validation. "
-                      "Les références absentes ou ambiguës ne sont jamais remplacées automatiquement.")
+                      "Les références absentes ou ambiguës ne sont jamais remplacées automatiquement."))
         hint.setWordWrap(True)
         layout.addWidget(hint)
         self.document.selection_changed.connect(self.selection_changed)
@@ -102,9 +103,9 @@ class ReferenceRepairSession:
         # recipes. Refresh labels without restarting selection or the preview.
         for i in range(self.references.topLevelItemCount()):
             item = self.references.topLevelItem(i)
-            error = entry_issue(self.view, item.data(0, Qt.ItemDataRole.UserRole), self.profiles)
-            item.setText(2, "Bloquée" if error.startswith("Dépendance") else "À réparer" if error else "Résolue")
-            item.setToolTip(2, error or "Référence résolue dans son état producteur.")
+            error, blocked = entry_diagnostic(self.view, item.data(0, Qt.ItemDataRole.UserRole), self.profiles)
+            item.setText(2, tr("Bloquée") if blocked else tr("À réparer") if error else tr("Résolue"))
+            item.setToolTip(2, error or tr("Référence résolue dans son état producteur."))
         entry = self.current_entry()
         if entry is not None:
             self.status.setText(entry_issue(self.view, entry, self.profiles) or
@@ -116,12 +117,12 @@ class ReferenceRepairSession:
         self._entries = reference_entries(self.view, self.object_id)
         select, first_error = None, None
         for entry in self._entries:
-            error = entry_issue(self.view, entry, self.profiles)
+            error, blocked = entry_diagnostic(self.view, entry, self.profiles)
             owner = self.view.objects[entry.slot.owner_id]
             target = self.view.objects.get(entry.slot.target_id)
             item = QTreeWidgetItem(self.references, (owner.name + " · " + entry.label,
-                target.name if target else "Objet absent", "Bloquée" if error.startswith("Dépendance") else "À réparer" if error else "Résolue"))
-            item.setToolTip(2, error or "Référence résolue dans son état producteur.")
+                 target.name if target else tr("Objet absent"), tr("Bloquée") if blocked else tr("À réparer") if error else tr("Résolue")))
+            item.setToolTip(2, error or tr("Référence résolue dans son état producteur."))
             item.setData(0, Qt.ItemDataRole.UserRole, entry)
             if entry.key == selected_key:
                 select = item
@@ -140,7 +141,7 @@ class ReferenceRepairSession:
         self.preserve.setVisible(entry.role == "support")
         blocker = QSignalBlocker(self.producer)
         self.producer.clear()
-        self.producer.addItem("Plans et références d’esquisse", None)
+        self.producer.addItem(tr("Plans et références d’esquisse"), None)
         owner = self.document.objects[entry.slot.owner_id]
         fixed = entry.slot.state if isinstance(owner, EdgeFeature) or entry.role == "face" else None
         for body in self.document.objects.values():
@@ -169,7 +170,7 @@ class ReferenceRepairSession:
         if entry is None:
             return
         self.replacement.clear()
-        self.replacement.addItem("Choisir explicitement un remplacement…", None)
+        self.replacement.addItem(tr("Choisir explicitement un remplacement…"), None)
         role = entry.role
         for obj in self.view.objects.values():
             if role == "sketch" and isinstance(obj, SketchSourceObject):
@@ -178,11 +179,11 @@ class ReferenceRepairSession:
                     continue
                 self.replacement.addItem(obj.name + " · profil complet", (obj.id, ()))
                 for i, key in enumerate(self.profiles.selectable_contours(self.view, obj.id), 1):
-                    self.replacement.addItem(f"{obj.name} · contour {i}", (obj.id, (key,)))
+                    self.replacement.addItem(tr('{0} · contour {1}', obj.name, i), (obj.id, (key,)))
             elif role in {"contour", "anchor"} and obj.id == entry.sketch_id:
                 keys = obj.profile_source_ids if role == "anchor" else self.profiles.selectable_contours(self.view, obj.id)
                 for i, key in enumerate(keys, 1):
-                    self.replacement.addItem(f"{obj.name} · entité {i}", key)
+                    self.replacement.addItem(tr('{0} · entité {1}', obj.name, i), key)
             elif role == "function" and isinstance(obj, ConstructionFeature) and obj.replayable and obj.enabled:
                 owner = self.view.objects[entry.slot.owner_id]
                 if obj.body_id == owner.body_id and self.view.objects[obj.body_id].features.index(obj.id) < self.view.objects[obj.body_id].features.index(owner.id):
@@ -192,9 +193,9 @@ class ReferenceRepairSession:
             elif role in {"axis", "point", "curve"} and isinstance(obj, SketchSourceObject):
                 for i, entity in enumerate(obj.sketch.all_entities, 1):
                     if role == "axis" and entity.kind == "segment":
-                        self.replacement.addItem(f"{obj.name} · ligne {i}", GeometryReference("sketch_line", obj.id, entity_id=entity.id))
+                        self.replacement.addItem(tr('{0} · ligne {1}', obj.name, i), GeometryReference("sketch_line", obj.id, entity_id=entity.id))
                     if role == "curve" and entity.kind != "point":
-                        self.replacement.addItem(f"{obj.name} · courbe {i}", GeometryReference("sketch_curve", obj.id, entity_id=entity.id))
+                        self.replacement.addItem(tr('{0} · courbe {1}', obj.name, i), GeometryReference("sketch_curve", obj.id, entity_id=entity.id))
                     if role == "point":
                         for part in ("start", "end", "center", "position"):
                             if getattr(entity, part, None) is not None:
@@ -202,9 +203,9 @@ class ReferenceRepairSession:
                                 self.replacement.addItem(f"{obj.name} · point {i} ({caption})", GeometryReference("sketch_point", obj.id, entity_id=entity.id, part=part))
         if role == "axis":
             for name, direction in (("X", (1, 0, 0)), ("Y", (0, 1, 0)), ("Z", (0, 0, 1))):
-                self.replacement.addItem("Axe " + name, GeometryReference("axis", values=(0, 0, 0, *direction)))
+                self.replacement.addItem(tr("Axe ") + name, GeometryReference("axis", values=(0, 0, 0, *direction)))
         if role == "point":
-            self.replacement.addItem("Origine", GeometryReference("point", values=(0, 0, 0)))
+            self.replacement.addItem(tr("Origine"), GeometryReference("point", values=(0, 0, 0)))
         ref = self.producer.currentData()
         self._shapes = []
         if ref is not None and role not in {"sketch", "contour", "anchor", "function"}:
@@ -255,7 +256,7 @@ class ReferenceRepairSession:
         try:
             value = self.replacement.currentData()
             if value is None:
-                raise ValueError("Choisissez un remplacement dans la liste ou dans la vue.")
+                raise ValueError(tr("Choisissez un remplacement dans la liste ou dans la vue."))
             self.set_replacement(self.current_entry(), value)
         except (ValueError, RuntimeError, KeyError) as exc:
             self._pick_error = str(exc)
@@ -275,7 +276,7 @@ class ReferenceRepairSession:
             if item is not None:
                 value = next((value for shape, value in self._shapes if shape.IsSame(item.shape)), None)
                 if value is None:
-                    raise ValueError("Cette géométrie n'appartient pas à l'état producteur affiché ; choisissez une référence dans la liste.")
+                    raise ValueError(tr("Cette géométrie n'appartient pas à l'état producteur affiché ; choisissez une référence dans la liste."))
                 self.set_replacement(entry, value)
         except (ValueError, RuntimeError) as exc:
             self._pick_error = str(exc)
@@ -292,7 +293,7 @@ class ReferenceRepairSession:
         try:
             if entry.role == "sketch" and isinstance(obj, SketchSourceObject):
                 # Tree picking selects the source; contour choice remains explicit.
-                self.status.setText("Choisissez le profil complet ou un contour dans la liste, puis cliquez sur Choisir.")
+                self.status.setText(tr("Choisissez le profil complet ou un contour dans la liste, puis cliquez sur Choisir."))
                 return
             if entry.role in {"support", "plane", "axis"} and obj.plane is not None:
                 self.set_replacement(entry, GeometryReference("plane", key))
@@ -310,7 +311,7 @@ class ReferenceRepairSession:
 
     def preview_steps(self):
         if self.services.active_document is not self.document or any(self.document.objects.get(k) is not v for k, v in self.snapshot.items()) or set(self.document.objects) != set(self.snapshot):
-            raise ValueError("Le document source a changé depuis l'ouverture de la réparation.")
+            raise ValueError(tr("Le document source a changé depuis l'ouverture de la réparation."))
         self.preview_parts, self.preview_hidden_ids = None, ()
         if self._pick_error:
             raise ValueError(self._pick_error)

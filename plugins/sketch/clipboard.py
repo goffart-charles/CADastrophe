@@ -1,4 +1,5 @@
 """Versioned parameter bytes, not source documents, native owners or supports."""
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 import json
 
@@ -15,13 +16,13 @@ def _unique(pairs):
     result = {}
     for key, value in pairs:
         if key in result:
-            raise ValueError("Clé JSON dupliquée.")
+            raise ValueError(tr("Clé JSON dupliquée."))
         result[key] = value
     return result
 
 
 def _constant(value):
-    raise ValueError(f"Constante JSON invalide : {value}")
+    raise ValueError(tr('Constante JSON invalide : {0}', value))
 
 
 def encode_entities(document_id, sketch_id, entities):
@@ -37,23 +38,23 @@ def encode_entities(document_id, sketch_id, entities):
 
 def decode_entities(payload, offset: Vec2):
     if type(payload) is not bytes or not payload or len(payload) > MAX_PAYLOAD:
-        raise ValueError("Presse-papiers d’esquisse vide ou trop volumineux.")
+        raise ValueError(tr("Presse-papiers d’esquisse vide ou trop volumineux."))
     try:
         data = json.loads(payload.decode("utf-8"), object_pairs_hook=_unique, parse_constant=_constant)
         _fields(data, "format schema_version length_unit source_document source_sketch entities")
         if (data["format"] != "cadastrophe.sketch.entities" or type(data["schema_version"]) is not int
                 or data["schema_version"] != 1 or data["length_unit"] != "mm"):
-            raise ValueError("Format, version ou unité de presse-papiers d’esquisse incompatible.")
+            raise ValueError(tr("Format, version ou unité de presse-papiers d’esquisse incompatible."))
         valid_id(data["source_document"])
         valid_id(data["source_sketch"])
         records = data["entities"]
         if type(records) is not list or not 0 < len(records) <= MAX_ENTITIES:
-            raise ValueError("Lot d’entités vide, invalide ou trop volumineux.")
+            raise ValueError(tr("Lot d’entités vide, invalide ou trop volumineux."))
         entities = tuple(_decode_entity(record) for record in records)
         ids = {entity.id for entity in entities}
         if len(ids) != len(entities) or data["source_sketch"] in ids:
-            raise ValueError("Identifiant d’entité dupliqué ou confondu avec l’esquisse.")
+            raise ValueError(tr("Identifiant d’entité dupliqué ou confondu avec l’esquisse."))
         from .reshape import regroup_text
         return regroup_text(tuple(replace(translated(entity, offset), id=new_id()) for entity in entities))
     except (KeyError, TypeError, UnicodeError, OverflowError, RecursionError) as exc:
-        raise ValueError(f"Presse-papiers d’esquisse invalide : {exc}") from exc
+        raise ValueError(tr('Presse-papiers d’esquisse invalide : {0}', exc)) from exc

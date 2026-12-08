@@ -3,6 +3,7 @@
 Arc convention: center, start, end direction; CCW in the support's U/V frame.
 An accepted candidate is advanced only AFTER the document commit succeeds.
 """
+from cadastrophe.plugin_api import tr
 from math import atan2, hypot, pi
 
 from .model import Arc, Circle, Entity, Point, Segment, Vec2, new_id
@@ -33,7 +34,7 @@ class DrawingController:
 
     def select(self, tool: str | None):
         if tool is not None and tool not in TOOLS:
-            raise ValueError("Outil de dessin inconnu.")
+            raise ValueError(tr("Outil de dessin inconnu."))
         self.tool = tool
         self.reset()
 
@@ -54,12 +55,12 @@ class DrawingController:
             return candidate(self, point)
         if self.tool == "rectangle":
             if abs(point.u - first.u) <= LENGTH_EPSILON or abs(point.v - first.v) <= LENGTH_EPSILON:
-                raise ValueError("Choisir deux coins distincts en U et V.")
+                raise ValueError(tr("Choisir deux coins distincts en U et V."))
             corners = (first, Vec2(point.u, first.v), point, Vec2(first.u, point.v))
             return tuple(Segment(corners[i], corners[(i+1) % 4], id=self._ids[i]) for i in range(4))
         radius = distance(first, point)
         if radius <= LENGTH_EPSILON:
-            raise ValueError("Choisir un point distinct du précédent.")
+            raise ValueError(tr("Choisir un point distinct du précédent."))
         if self.tool in LINE_TOOLS:
             return (Segment(first, point, id=self._ids[0], construction=self.tool == "construction_line"),)
         if self.tool == "circle":
@@ -71,7 +72,7 @@ class DrawingController:
         end_angle = atan2(point.v - first.v, point.u - first.u)
         sweep = (end_angle - start_angle) % (2*pi)
         if min(sweep, 2*pi - sweep) <= 1e-9:
-            raise ValueError("La fin doit définir un arc non nul ; pour un tour complet, utiliser Cercle.")
+            raise ValueError(tr("La fin doit définir un arc non nul ; pour un tour complet, utiliser Cercle."))
         return (Arc(first, distance(first, start), start_angle, sweep, id=self._ids[0]),)
 
     def click(self, point: Vec2) -> tuple[Entity, ...]:
@@ -84,9 +85,9 @@ class DrawingController:
             return self.candidate(point)
         if self.tool == "spline":
             if self.anchors and distance(self.anchors[-1], point) <= LENGTH_EPSILON:
-                raise ValueError("Choisissez un pôle distinct ; Entrée termine la spline.")
+                raise ValueError(tr("Choisissez un pôle distinct ; Entrée termine la spline."))
             if len(self.anchors) >= 64:
-                raise ValueError("Une spline est limitée à 64 pôles ; terminez-la avec Entrée.")
+                raise ValueError(tr("Une spline est limitée à 64 pôles ; terminez-la avec Entrée."))
             self.anchors = (*self.anchors, point)
             return ()
         if not self.anchors:
@@ -100,7 +101,7 @@ class DrawingController:
 
     def committed(self, point: Vec2):
         if self.tool is None or not self.anchors:
-            raise ValueError("Aucune primitive à poursuivre.")
+            raise ValueError(tr("Aucune primitive à poursuivre."))
         chained = self.tool in LINE_TOOLS
         self.reset()
         self.anchors = (point,) if chained else ()

@@ -9,6 +9,7 @@ from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequ
 from PySide6.QtWidgets import QMessageBox, QProgressDialog, QPushButton
 
 from ..core.updates import RELEASE_API, select_release
+from ..i18n import tr
 
 
 log = logging.getLogger(__name__)
@@ -26,7 +27,7 @@ class Updates(QObject):
         self.handoff_requested = False
         self.stopped = False
         self.manual = False
-        self.notice = QPushButton("Mise à jour disponible", window)
+        self.notice = QPushButton(tr("Mise à jour disponible"), window)
         self.notice.setObjectName("updateNotice")
         self.notice.hide()
         self.notice.clicked.connect(self.show_offer)
@@ -56,7 +57,7 @@ class Updates(QObject):
                 if self.allowed_url(reply.url().resolved(target), hosts):
                     reply.redirectAllowed.emit()
                 else:
-                    self._failed("Redirection du téléchargement non autorisée.")
+                    self._failed(tr("Redirection du téléchargement non autorisée."))
 
         reply.redirected.connect(redirect)
         reply.readyRead.connect(lambda: self._read(reply, download))
@@ -72,7 +73,7 @@ class Updates(QObject):
                 if self.progress is not None:
                     self.progress.show()
                 else:
-                    self.window.statusBar().showMessage("Recherche d’une mise à jour…", 3000)
+                    self.window.statusBar().showMessage(tr("Recherche d’une mise à jour…"), 3000)
             return
         if self.update is not None:
             if manual:
@@ -80,7 +81,7 @@ class Updates(QObject):
             return
         self.manual = manual
         if manual:
-            self.window.statusBar().showMessage("Recherche d’une mise à jour…", 3000)
+            self.window.statusBar().showMessage(tr("Recherche d’une mise à jour…"), 3000)
         self.metadata = bytearray()
         self._get(RELEASE_API)
 
@@ -93,17 +94,17 @@ class Updates(QObject):
         data = bytes(reply.readAll())
         if not download:
             if len(self.metadata) + len(data) > MAX_RELEASE_BYTES:
-                self._failed("La réponse de GitHub est trop volumineuse.")
+                self._failed(tr("La réponse de GitHub est trop volumineuse."))
             else:
                 self.metadata.extend(data)
             return
         if self.received + len(data) > self.update.size:
-            self._failed("La taille du fichier ne correspond pas à celle annoncée.")
+            self._failed(tr("La taille du fichier ne correspond pas à celle annoncée."))
             return
         try:
             self.stream.write(data)
         except OSError:
-            self._failed("Impossible d’écrire le fichier téléchargé.")
+            self._failed(tr("Impossible d’écrire le fichier téléchargé."))
             return
         self.received += len(data)
         self.digest.update(data)
@@ -115,7 +116,7 @@ class Updates(QObject):
         if (reply.error() != QNetworkReply.NetworkError.NoError
                 or reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute) != 200):
             log.info("Vérification/mise à jour GitHub : %s", reply.errorString())
-            self._failed("GitHub est inaccessible ou le téléchargement a été interrompu.")
+            self._failed(tr("GitHub est inaccessible ou le téléchargement a été interrompu."))
             return
         self._read(reply, download)
         if self.reply is not reply:
@@ -126,7 +127,7 @@ class Updates(QObject):
                 self.stream.close()
                 self.stream = None
                 if self.received != self.update.size or self.digest.hexdigest() != self.update.sha256:
-                    raise ValueError("Le fichier téléchargé ne correspond pas à l’empreinte annoncée.")
+                    raise ValueError(tr("Le fichier téléchargé ne correspond pas à l’empreinte annoncée."))
                 target = self.installed.handoff / self.update.filename
                 self.partial.replace(target)
                 self.partial = None
@@ -136,26 +137,26 @@ class Updates(QObject):
                 self._failed(text)
                 return
             self._clear_download()
-            self.notice.setText("Mise à jour prête à installer")
+            self.notice.setText(tr("Mise à jour prête à installer"))
             self.show_offer()
             return
         try:
             self.update = select_release(json.loads(self.metadata), self.installed.version)
         except ValueError as exc:
-            self._failed(str(exc) if not isinstance(exc, json.JSONDecodeError) else "Réponse GitHub invalide.")
+            self._failed(str(exc) if not isinstance(exc, json.JSONDecodeError) else tr("Réponse GitHub invalide."))
             return
         if self.update is not None:
-            self.notice.setText(f"Mise à jour disponible : {self.update.version}")
+            self.notice.setText(tr('Mise à jour disponible : {0}', self.update.version))
             self.notice.show()
             if self.manual:
                 self.show_offer()
         elif self.manual:
-            self._inform(f"CADastrophe {self.installed.version} est à jour.")
+            self._inform(tr('CADastrophe {0} est à jour.', self.installed.version))
 
     def _inform(self, text, *, warning=False):
         if not self.stopped:
             box = QMessageBox(QMessageBox.Icon.Warning if warning else QMessageBox.Icon.Information,
-                              "Mises à jour", text, QMessageBox.StandardButton.Ok, self.window)
+                              tr("Mises à jour"), tr(text), QMessageBox.StandardButton.Ok, self.window)
             box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
             box.show()
 
@@ -202,13 +203,13 @@ class Updates(QObject):
             return
         ready = self.installer is not None
         box = self.offer = QMessageBox(self.window)
-        box.setWindowTitle("Mise à jour de CADastrophe")
-        box.setText(f"CADastrophe {self.update.version} est disponible.")
-        box.setInformativeText("CADastrophe vous proposera d’enregistrer vos pièces avant de se fermer."
-                               if ready else "Le téléchargement se fait en arrière-plan.")
-        action = box.addButton("Fermer et installer" if ready else "Télécharger", QMessageBox.ButtonRole.AcceptRole)
-        notes = box.addButton("Voir les nouveautés", QMessageBox.ButtonRole.ActionRole)
-        later = box.addButton("Plus tard", QMessageBox.ButtonRole.RejectRole)
+        box.setWindowTitle(tr("Mise à jour de CADastrophe"))
+        box.setText(tr('CADastrophe {0} est disponible.', self.update.version))
+        box.setInformativeText(tr("CADastrophe vous proposera d’enregistrer vos pièces avant de se fermer.")
+                               if ready else tr("Le téléchargement se fait en arrière-plan."))
+        action = box.addButton(tr("Fermer et installer") if ready else tr("Télécharger"), QMessageBox.ButtonRole.AcceptRole)
+        notes = box.addButton(tr("Voir les nouveautés"), QMessageBox.ButtonRole.ActionRole)
+        later = box.addButton(tr("Plus tard"), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(later)
         box.setEscapeButton(later)
         box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
@@ -234,11 +235,11 @@ class Updates(QObject):
             self.stream = self.partial.open("xb")
         except OSError:
             self.partial = None
-            self._inform("Impossible de créer le fichier de téléchargement.", warning=True)
+            self._inform(tr("Impossible de créer le fichier de téléchargement."), warning=True)
             return
         self.digest, self.received = hashlib.sha256(), 0
-        self.progress = QProgressDialog("Téléchargement de CADastrophe…", "Annuler", 0, 100, self.window)
-        self.progress.setWindowTitle("Mise à jour de CADastrophe")
+        self.progress = QProgressDialog(tr("Téléchargement de CADastrophe…"), tr("Annuler"), 0, 100, self.window)
+        self.progress.setWindowTitle(tr("Mise à jour de CADastrophe"))
         self.progress.setAutoClose(False)
         self.progress.setAutoReset(False)
         self.progress.canceled.connect(self.cancel_download)
@@ -257,7 +258,7 @@ class Updates(QObject):
         try:
             self.installed.arm(self.update)
         except OSError:
-            self._inform("Impossible de préparer le lancement de l’installeur.", warning=True)
+            self._inform(tr("Impossible de préparer le lancement de l’installeur."), warning=True)
             return
         self.handoff_requested = True
         if not self.window.close():
@@ -266,7 +267,7 @@ class Updates(QObject):
             try:
                 self.installed.disarm()
             except OSError:
-                self._inform("Impossible de réinitialiser la demande de mise à jour.", warning=True)
+                self._inform(tr("Impossible de réinitialiser la demande de mise à jour."), warning=True)
 
     def shutdown(self):
         if self.stopped:

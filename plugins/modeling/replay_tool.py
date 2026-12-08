@@ -1,4 +1,5 @@
 """One panel/session for mirror, linear and circular function effects."""
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 
 from PySide6.QtWidgets import QWidget,QVBoxLayout,QFormLayout,QSpinBox,QDoubleSpinBox,QCheckBox,QLabel
@@ -20,7 +21,7 @@ class ReplaySession(RecipePreview):
     def __init__(self,services,extrusions,operation,feature=None):
         self.initialize(services,extrusions,feature)
         self.operation = operation
-        self.title = "Modifier "+feature.name if feature else TITLES[operation]
+        self.title = tr("Modifier {0}", feature.name) if feature else TITLES[operation]
         self.source_ids = feature.parameters.sources if feature else tuple(k for k in self.original_selection
             if isinstance(self.document.objects.get(k),ConstructionFeature) and self.document.objects[k].replayable)
         self._selecting_sources = not self.source_ids
@@ -31,16 +32,16 @@ class ReplaySession(RecipePreview):
         self.editor = QWidget(parent)
         layout,form = QVBoxLayout(self.editor),QFormLayout()
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
-        self.sources = SelectionField("Cliquer ici, puis sur une face de la fonction")
+        self.sources = SelectionField(tr("Cliquer ici, puis sur une face de la fonction"))
         self.sources.setMinimumWidth(190)
         self.sources.activated.connect(self.activate_sources)
         self.sources.cleared.connect(self.clear_sources)
-        form.addRow("Fonctions sources",self.sources)
+        form.addRow(tr("Fonctions sources"),self.sources)
         p = self.feature.parameters if self.feature else None
         kind = "plane" if self.operation is Operation.MIRROR else "axis"
         default = p.reference if p else next((GeometryReference("plane",o.id) for o in self.document.objects.values() if o.plane is not None),None) if kind == "plane" else GeometryReference("axis",values=(0,0,0,0,0,1))
         self.reference = ReferencePicker(self,kind,default,collected=True)
-        form.addRow("Plan" if kind == "plane" else "Direction" if self.operation is Operation.LINEAR_PATTERN else "Axe",self.reference)
+        form.addRow(tr("Plan") if kind == "plane" else "Direction" if self.operation is Operation.LINEAR_PATTERN else tr("Axe"),self.reference)
         from cadastrophe.plugin_api import EquationSpinBox, EquationIntSpinBox
         self.count = EquationIntSpinBox()
         self.count.setRange(2,256)
@@ -52,25 +53,25 @@ class ReplaySession(RecipePreview):
         self.angle.setDecimals(6)
         self.angle.setSuffix("°")
         self.angle.setValue(p.angle if p else 360.)
-        self.full = QCheckBox("Répartition uniforme sur 360°")
+        self.full = QCheckBox(tr("Répartition uniforme sur 360°"))
         angle_driven = self.feature is not None and any(e.target == "angle" for e in self.feature.expressions)
         self.full.setChecked(p.angle == 360 and not angle_driven if p else True)
-        self.reverse = QCheckBox("Inverser le sens")
+        self.reverse = QCheckBox(tr("Inverser le sens"))
         self.reverse.setChecked(p.reversed if p else False)
-        self.merge = QCheckBox("Fusionner le résultat")
+        self.merge = QCheckBox(tr("Fusionner le résultat"))
         self.merge.setChecked(p.merge_result if p else True)
-        self.merge.setToolTip("Décochez pour autoriser plusieurs solides fermés dans le corps de construction.")
+        self.merge.setToolTip(tr("Décochez pour autoriser plusieurs solides fermés dans le corps de construction."))
         form.addRow(self.merge)
         if self.operation is not Operation.MIRROR:
-            form.addRow("Nombre total (original inclus)",self.count)
+            form.addRow(tr("Nombre total (original inclus)"),self.count)
             if self.operation is Operation.LINEAR_PATTERN:
-                form.addRow("Espacement",self.spacing)
+                form.addRow(tr("Espacement"),self.spacing)
             else:
                 form.addRow(self.full)
-                form.addRow("Angle total",self.angle)
+                form.addRow(tr("Angle total"),self.angle)
             form.addRow(self.reverse)
         layout.addLayout(form)
-        hint = QLabel("Cliquez une face de la fonction dans la vue 3D, puis choisissez l’axe, la direction ou le plan. Ctrl+clic permet de choisir plusieurs fonctions ; un second clic retire une fonction. L’arbre reste disponible en complément.")
+        hint = QLabel(tr("Cliquez une face de la fonction dans la vue 3D, puis choisissez l’axe, la direction ou le plan. Ctrl+clic permet de choisir plusieurs fonctions ; un second clic retire une fonction. L’arbre reste disponible en complément."))
         hint.setWordWrap(True)
         layout.addWidget(hint)
         layout.addStretch()
@@ -182,16 +183,16 @@ class ReplaySession(RecipePreview):
         if self.active_reference is not None or self._selecting_sources:
             return None
         if not self.source_ids:
-            raise ValueError("Cliquez une face de la fonction à reproduire dans la vue 3D.")
+            raise ValueError(tr("Cliquez une face de la fonction à reproduire dans la vue 3D."))
         sources = [self.document.objects[k] for k in self.source_ids]
         if len({f.body_id for f in sources}) != 1:
-            raise ValueError("Toutes les fonctions sources doivent appartenir au même corps.")
+            raise ValueError(tr("Toutes les fonctions sources doivent appartenir au même corps."))
         body = self.document.objects[sources[0].body_id]
         keys = tuple(k for k in body.features if k in self.source_ids)
         if self.operation is not Operation.MIRROR:
             fields = (self.count,self.spacing) if self.operation is Operation.LINEAR_PATTERN else (self.count,) if self.full.isChecked() else (self.count,self.angle)
             if any(not field.hasAcceptableInput() for field in fields):
-                raise ValueError("Saisissez un nombre d’occurrences, un espacement ou un angle valide.")
+                raise ValueError(tr("Saisissez un nombre d’occurrences, un espacement ou un angle valide."))
             self.count.interpretText()
         self.spacing.interpretText()
         self.angle.interpretText()
@@ -200,7 +201,7 @@ class ReplaySession(RecipePreview):
         if params != self._key:
             if self.feature:
                 if body.id != self.feature.body_id:
-                    raise ValueError("La fonction doit conserver son corps propriétaire.")
+                    raise ValueError(tr("La fonction doit conserver son corps propriétaire."))
                 feature = replace(self.feature,parameters=params)
                 objects = (feature,)
             else:

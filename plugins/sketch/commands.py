@@ -1,4 +1,5 @@
 """Public model commands; every commit uses the document's existing undo stack."""
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 
 from cadastrophe.plugin_api import ObjectType
@@ -21,7 +22,7 @@ def make_sketch(document, plane_id: str | PlaneSupport, *, name="Esquisse") -> S
     else:
         plane = document.objects[plane_id]
         if plane.kind is not ObjectType.REFERENCE_PLANE:
-            raise ValueError("Sélectionnez un plan de référence ou une face plane.")
+            raise ValueError(tr("Sélectionnez un plan de référence ou une face plane."))
         support = PlaneSupport(plane.id, plane.plane, plane.revision)
     sketch = Sketch(support)
     obj = SketchObject(name, None, (0.15, 0.35, 0.75), id=sketch.id, kind=ObjectType.FEATURE, sketch=sketch)
@@ -39,7 +40,7 @@ def create_sketch(document, plane_id: str | PlaneSupport, *, name="Esquisse") ->
 def _current(document, sketch_id):
     obj = document.objects[sketch_id]
     if not isinstance(obj, SketchObject):
-        raise ValueError("L’objet n’est pas une esquisse de ce plugin.")
+        raise ValueError(tr("L’objet n’est pas une esquisse de ce plugin."))
     error = support_status(obj, document)
     if error:
         raise ValueError(error)
@@ -56,7 +57,7 @@ def add_entities(document, sketch_id: str, entities: tuple[Entity, ...], *, titl
     """One validated primitive, one undo. A rectangle atomically adds four sides."""
     obj = _current(document, sketch_id)
     if not entities:
-        raise ValueError("Aucune entité à ajouter.")
+        raise ValueError(tr("Aucune entité à ajouter."))
     sketch = replace(obj.sketch, entities=(*obj.sketch.entities, *entities),
                      constraints=(*obj.sketch.constraints, *constraints))
     _commit(document, obj, sketch, title, validate, validate_sketch)
@@ -70,7 +71,7 @@ def apply_edit(document, sketch_id, sketch, *, title, validate=None, validate_sk
     """Publish a detached reshape through the same solver and history as drawing."""
     obj = _current(document, sketch_id)
     if sketch.id != obj.sketch.id or sketch.support != obj.sketch.support:
-        raise ValueError("Une retouche doit conserver l’identité et le support de l’esquisse.")
+        raise ValueError(tr("Une retouche doit conserver l’identité et le support de l’esquisse."))
     if expressions is not None:
         from cadastrophe.core.parameters import set_expression
         for key, exp in expressions.items():
@@ -94,11 +95,11 @@ def replace_entities(document, sketch_id, entities, *, title="Modifier les entit
     values, current = {}, {entity.id: entity for entity in obj.sketch.entities}
     for entity in entities:
         if entity.id in values or entity.id not in current or type(entity) is not type(current[entity.id]):
-            raise ValueError("Remplacement dupliqué, absent ou de type incompatible.")
+            raise ValueError(tr("Remplacement dupliqué, absent ou de type incompatible."))
         values[entity.id] = entity
     positions = {} if annotation_positions is None else dict(annotation_positions)
     if not positions.keys() <= {c.id for c in obj.sketch.constraints}:
-        raise ValueError("Annotation absente de l’esquisse.")
+        raise ValueError(tr("Annotation absente de l’esquisse."))
     constraints = tuple(replace(c,label_position=positions[c.id]) if c.id in positions else c for c in obj.sketch.constraints)
     sketch = replace(obj.sketch, entities=tuple(values.get(entity.id, entity) for entity in obj.sketch.entities),constraints=constraints)
     _commit(document, obj, sketch, title, validate, validate_sketch)
@@ -109,7 +110,7 @@ def remove_entities(document, sketch_id, entity_ids):
     ids = set(entity_ids)
     obj.sketch.require_editable(ids)
     if not ids or not ids <= {entity.id for entity in obj.sketch.entities}:
-        raise ValueError("Sélection d’entités invalide.")
+        raise ValueError(tr("Sélection d’entités invalide."))
     sketch = replace(obj.sketch, entities=tuple(entity for entity in obj.sketch.entities if entity.id not in ids),
                      constraints=tuple(c for c in obj.sketch.constraints if all(r.entity_id not in ids for r in c.refs)))
     used = {r.entity_id for c in sketch.constraints for r in c.refs}
@@ -152,7 +153,7 @@ def set_constraints(document, sketch_id, constraints, *, title="Modifier les con
 def place_constraint(document, sketch_id, key, position):
     obj = _current(document, sketch_id)
     if key not in {c.id for c in obj.sketch.constraints}:
-        raise ValueError("Cote absente.")
+        raise ValueError(tr("Cote absente."))
     constraints = tuple(replace(c, label_position=position) if c.id == key else c for c in obj.sketch.constraints)
     sketch = replace(obj.sketch, constraints=constraints)
     if sketch != obj.sketch:
@@ -164,7 +165,7 @@ def remove_constraints(document, sketch_id, keys):
     # source is missing. This operation only removes local logical data.
     obj = document.objects[sketch_id]
     if not isinstance(obj, SketchObject):
-        raise ValueError("L’objet n’est pas une esquisse de ce plugin.")
+        raise ValueError(tr("L’objet n’est pas une esquisse de ce plugin."))
     constraints = tuple(c for c in obj.sketch.constraints if c.id not in set(keys))
     used = {r.entity_id for c in constraints for r in c.refs}
     sketch = replace(obj.sketch, constraints=constraints, external=tuple(e for e in obj.sketch.external if e.geometry.id in used))

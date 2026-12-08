@@ -4,6 +4,7 @@ Dimensions in mm; the snapshot, never today's catalogue, governs saved parts.
 Counterbore depth is deliberately user-defined (the cutter table gives diameters).
 Tap drills apply to cutting taps, not forming taps. No tolerance class is implied.
 """
+from cadastrophe.i18n import tr
 from dataclasses import dataclass
 from math import isfinite
 
@@ -30,16 +31,16 @@ class CatalogChoice:
     def __post_init__(self):
         if any(type(v) is not str or not v.strip() or len(v) > 2048
                for v in (self.family, self.designation, self.version, self.source)) or self.unit != "mm":
-            raise ValueError("Provenance du catalogue invalide.")
+            raise ValueError(tr("Provenance du catalogue invalide."))
         if any(type(v) not in (int, float) or not isfinite(v) or v <= 0 for v in (self.nominal, self.pitch)):
-            raise ValueError("Diamètre nominal ou pas du catalogue invalide.")
+            raise ValueError(tr("Diamètre nominal ou pas du catalogue invalide."))
         allowed = {"diameter", "head_diameter", "angle", "pitch", "depth", "crest", "root_width"}
         if (type(self.dimensions) is not tuple or not self.dimensions
                 or any(type(item) is not tuple or len(item) != 2 or item[0] not in allowed
                        or type(item[1]) not in (int, float) or not isfinite(item[1]) or item[1] <= 0
                        for item in self.dimensions)
                 or len(dict(self.dimensions)) != len(self.dimensions)):
-            raise ValueError("Dimensions du catalogue invalides.")
+            raise ValueError(tr("Dimensions du catalogue invalides."))
 
     def matches(self, parameters):
         return all(type(actual := getattr(parameters, key, None)) in (int, float)
@@ -74,7 +75,7 @@ def metric_threads():
 
 def hole_choices(family):
     if family not in dict(FAMILIES):
-        raise ValueError("Famille de perçage absente du catalogue.")
+        raise ValueError(tr("Famille de perçage absente du catalogue."))
     if family == "tap_drill":
         return tuple(CatalogChoice(family, f"M{d:g} × {p:g}", VERSION, source, d, p,
                                    (("diameter", drill),)) for d, p, drill, source in metric_threads())
@@ -101,5 +102,5 @@ def hole_form(choice):
 def apply_hole_choice(parameters, choice):
     from dataclasses import replace
     if not isinstance(choice, CatalogChoice) or choice.family not in dict(FAMILIES):
-        raise ValueError("Choix de perçage incompatible.")
+        raise ValueError(tr("Choix de perçage incompatible."))
     return replace(parameters, form=hole_form(choice), catalog=choice, **dict(choice.dimensions))

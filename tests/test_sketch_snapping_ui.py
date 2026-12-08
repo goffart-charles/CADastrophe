@@ -148,10 +148,12 @@ def test_inference_guides_toggle_and_solidworks_ribbon_capture(system, theme):
     assert window.viewport.view.Dump(str(ROOT / "artifacts" / f"e5-inference-{theme}-{scale}.png"))
 
 
-@pytest.mark.parametrize("version", [1, 2, 3])
+@pytest.mark.parametrize("version", [1, 2, 3, 4])
 def test_preferences_current_schema_and_old_version_rejection(tmp_path, version):
     path = tmp_path / "prefs.json"
     data = asdict(replace(Preferences(), theme="dark", length_unit="cm"))
+    if version < 4:
+        del data["language"]
     if version < 3:
         data = {key: value for key, value in data.items() if not key.startswith("sketch_")}
     if version == 1:
@@ -167,4 +169,4 @@ def test_preferences_current_schema_and_old_version_rejection(tmp_path, version)
     assert preferences.sketch_snapping and not preferences.sketch_grid
     chosen = replace(preferences, sketch_snapping=False, sketch_inference=False, sketch_grid=True, sketch_grid_step=2.5)
     store.save(chosen, layout)
-    assert PreferenceStore(path).load()[0] == chosen and json.loads(path.read_text())["schema_version"] == 3
+    assert PreferenceStore(path).load()[0] == chosen and json.loads(path.read_text())["schema_version"] == 4

@@ -1,4 +1,5 @@
 """Deterministic local plugin discovery, dependencies and owned lifetimes."""
+from cadastrophe.i18n import tr
 from dataclasses import dataclass
 import importlib
 import json
@@ -21,14 +22,14 @@ def _unique_pairs(pairs):
     result = {}
     for key, value in pairs:
         if key in result:
-            raise ValueError(f"Clé JSON dupliquée : {key}.")
+            raise ValueError(tr('Clé JSON dupliquée : {0}.', key))
         result[key] = value
     return result
 
 
 def version(value):
     if not isinstance(value, str) or not re.fullmatch(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)", value):
-        raise ValueError("La version doit contenir trois entiers : majeur.mineur.correctif.")
+        raise ValueError(tr("La version doit contenir trois entiers : majeur.mineur.correctif."))
     return tuple(map(int, value.split(".")))
 
 
@@ -47,25 +48,25 @@ class PluginManifest:
         data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_pairs)
         required = {"id", "name", "version", "api_version", "entry_point"}
         if not isinstance(data, dict) or not required <= data.keys() or data.keys() - required - {"dependencies", "enabled_by_default"}:
-            raise ValueError("Champs du manifeste manquants ou inconnus.")
+            raise ValueError(tr("Champs du manifeste manquants ou inconnus."))
         identifier(data["id"])
         version(data["version"])
         if not isinstance(data["name"], str) or not data["name"].strip() or type(data["api_version"]) is not int:
-            raise ValueError("Nom ou version API invalide.")
+            raise ValueError(tr("Nom ou version API invalide."))
         if not isinstance(data["entry_point"], str) or not re.fullmatch(r"[a-zA-Z_]\w*:[a-zA-Z_]\w*", data["entry_point"]):
-            raise ValueError("Le point d’entrée doit être module:fabrique, dans le dossier du plugin.")
+            raise ValueError(tr("Le point d’entrée doit être module:fabrique, dans le dossier du plugin."))
         enabled = data.get("enabled_by_default", False)
         dependencies = data.get("dependencies", [])
         if type(enabled) is not bool or type(dependencies) is not list:
-            raise ValueError("Activation ou dépendances invalides.")
+            raise ValueError(tr("Activation ou dépendances invalides."))
         parsed = []
         for dep in dependencies:
             if type(dep) is not dict or set(dep) != {"id", "min_version"}:
-                raise ValueError("Une dépendance exige id et min_version.")
+                raise ValueError(tr("Une dépendance exige id et min_version."))
             identifier(dep["id"])
             version(dep["min_version"])
             if dep["id"] in [item[0] for item in parsed]:
-                raise ValueError("Dépendance dupliquée.")
+                raise ValueError(tr("Dépendance dupliquée."))
             parsed.append((dep["id"], dep["min_version"]))
         return cls(data["id"], data["name"], data["version"], data["api_version"],
                    data["entry_point"], tuple(sorted(parsed)), enabled)
@@ -101,7 +102,7 @@ class PluginManager:
 
     def discover(self):
         if self._discovered:
-            raise RuntimeError("La découverte est effectuée une seule fois au démarrage.")
+            raise RuntimeError(tr("La découverte est effectuée une seule fois au démarrage."))
         self._discovered = True
         if not self.directory.exists():
             return
@@ -126,7 +127,7 @@ class PluginManager:
     def _record(self, plugin_id):
         matches = [item for item in self.records if item.manifest and item.manifest.id == plugin_id]
         if len(matches) != 1:
-            raise ValueError(f"Plugin absent ou ambigu : {plugin_id}.")
+            raise ValueError(tr('Plugin absent ou ambigu : {0}.', plugin_id))
         return matches[0]
 
     def wanted(self, record):
@@ -146,7 +147,7 @@ class PluginManager:
                 if (type(data) is not dict or set(data) != {"schema_version", "enabled"} or type(data["schema_version"]) is not int
                         or data["schema_version"] != 1 or type(data["enabled"]) is not dict
                         or any(type(key) is not str or type(value) is not bool for key, value in data["enabled"].items())):
-                    raise ValueError("Configuration d’extensions invalide.")
+                    raise ValueError(tr("Configuration d’extensions invalide."))
                 self.settings = dict(data["enabled"])
                 for key in self.settings:
                     identifier(key)
@@ -160,7 +161,7 @@ class PluginManager:
 
     def write_settings(self, enabled):
         if type(enabled) is not dict or any(type(key) is not str or type(value) is not bool for key, value in enabled.items()):
-            raise ValueError("Configuration d’extensions invalide.")
+            raise ValueError(tr("Configuration d’extensions invalide."))
         for key in enabled:
             identifier(key)
         self.directory.mkdir(parents=True, exist_ok=True)
@@ -184,18 +185,18 @@ class PluginManager:
         ordered = [] if ordered is None else ordered
         record = self._record(plugin_id)
         if plugin_id in visiting:
-            raise ValueError(f"Cycle de dépendances : {plugin_id}.")
+            raise ValueError(tr('Cycle de dépendances : {0}.', plugin_id))
         if record.state not in ("disabled", "active"):
             raise ValueError(record.error or f"Plugin indisponible : {plugin_id}.")
         if self.settings.get(plugin_id) is False:
-            raise ValueError(f"Dépendance désactivée : {plugin_id}.")
+            raise ValueError(tr('Dépendance désactivée : {0}.', plugin_id))
         if record in ordered or record.state == "active":
             return ordered
         visiting.add(plugin_id)
         for dep_id, minimum in record.manifest.dependencies:
             dep = self._record(dep_id)
             if version(dep.manifest.version) < version(minimum):
-                raise ValueError(f"{dep_id} exige au moins la version {minimum}.")
+                raise ValueError(tr('{0} exige au moins la version {1}.', dep_id, minimum))
             self._plan(dep_id, visiting, ordered)
         visiting.remove(plugin_id)
         ordered.append(record)
@@ -211,7 +212,7 @@ class PluginManager:
         module, factory = record.manifest.entry_point.split(":")
         instance = getattr(importlib.import_module(f"{namespace}.{module}"), factory)()
         if not callable(getattr(instance, "activate", None)) or not callable(getattr(instance, "deactivate", None)):
-            raise ValueError("Le plugin doit définir activate(context) et deactivate().")
+            raise ValueError(tr("Le plugin doit définir activate(context) et deactivate()."))
         return instance
 
     def _forget_modules(self, record):
@@ -314,6 +315,6 @@ class PluginManager:
 
     def shutdown(self):
         if self.documents.documents:
-            raise RuntimeError("Fermez les documents avant d’arrêter les extensions.")
+            raise RuntimeError(tr("Fermez les documents avant d’arrêter les extensions."))
         for record in reversed(tuple(self._active)):
             self._stop(record)

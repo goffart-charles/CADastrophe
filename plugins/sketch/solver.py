@@ -3,6 +3,7 @@
 Only NumPy is needed. No Qt, OCCT, documents, mutation or rendering. Rank is a
 local numerical estimate, never a certificate of global rigidity/redundancy.
 """
+from cadastrophe.plugin_api import tr
 from dataclasses import dataclass, replace
 from math import cos, sin, pi, atan2
 from time import perf_counter
@@ -397,7 +398,7 @@ class System:
                 changes = dict(center=Vec2(*map(float, p[:2])), radius=float(p[2]))
                 if type(e) is Arc:
                     if e.sweep*p[4] <= 0 or abs(p[4]) >= 2*pi:
-                        raise ValueError("Le solveur ne peut pas inverser ou fermer cet arc.")
+                        raise ValueError(tr("Le solveur ne peut pas inverser ou fermer cet arc."))
                     changes.update(start_angle=float(p[3]), sweep=float(p[4]))
                 entity = replace(e, **changes)
             entities.append(entity)
@@ -480,7 +481,7 @@ def _run(sketch, *, update, max_iterations=60, time_budget=1.):
 
 def _components_run(sketch, *, update, max_iterations=60, time_budget=1.):
     if type(max_iterations) is not int or max_iterations < 0 or not np.isfinite(time_budget) or time_budget < 0:
-        raise ValueError("Budgets de résolution invalides")
+        raise ValueError(tr("Budgets de résolution invalides"))
     total = sum(len(parameters(entity)) for entity in sketch.entities)
     equations = sum(2 if c.kind in VECTOR_RELATIONS else 1 for c in sketch.constraints)
     if total > MAX_TOTAL_VARIABLES or equations > MAX_TOTAL_EQUATIONS:

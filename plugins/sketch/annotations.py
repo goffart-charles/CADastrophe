@@ -1,4 +1,5 @@
 """Owned native OCCT dimension objects and green sketch-relation glyphs."""
+from cadastrophe.plugin_api import tr
 from OCC.Core.PrsDim import PrsDim_LengthDimension, PrsDim_RadiusDimension, PrsDim_DiameterDimension, PrsDim_AngleDimension
 from math import degrees
 from math import hypot
@@ -83,7 +84,7 @@ def make_annotation(sketch, constraint, units, ratio, theme, *, selected=False, 
         ais.SetCustomValue(value)
         ais.SetSelToleranceForText2d(5*ratio)
         if not ais.IsValid():
-            raise ValueError("La géométrie ne permet pas d’afficher cette cote.")
+            raise ValueError(tr("La géométrie ne permet pas d’afficher cette cote."))
     if constraint.kind in DIMENSIONS:
         ais.SetColor(color)
     ais.SetInfiniteState(True)

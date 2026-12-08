@@ -1,4 +1,5 @@
 """Ordered continuous paths resolved from explicit UUIDs or producer names."""
+from cadastrophe.plugin_api import tr
 from cadastrophe.core.feature_model import BodyStateRef
 from cadastrophe.core.reference_geometry import state_for, resolve_topology
 
@@ -49,7 +50,7 @@ def ordered_wire(edges, *, reverse=False, tolerance=1e-7):
 
     edges = tuple(topods.Edge(e) for e in edges)
     if not edges or any(e.IsSame(other) for i, e in enumerate(edges) for other in edges[:i]):
-        raise ValueError("Le parcours doit contenir des arêtes distinctes.")
+        raise ValueError(tr("Le parcours doit contenir des arêtes distinctes."))
     # Order is part of the recipe. Only direction of the first edge may need
     # reversal to join the second, with a unique endpoint match.
     if len(edges) > 1:
@@ -58,7 +59,7 @@ def ordered_wire(edges, *, reverse=False, tolerance=1e-7):
         at_start = min(a.Distance(c), a.Distance(d)) <= tolerance
         at_end = min(b.Distance(c), b.Distance(d)) <= tolerance
         if not at_start and not at_end:
-            raise ValueError("Début du parcours ambigu ou arêtes discontinues ; réordonnez la sélection.")
+            raise ValueError(tr("Début du parcours ambigu ou arêtes discontinues ; réordonnez la sélection."))
         if at_start and not at_end:
             edges = (topods.Edge(edges[0].Reversed()), *edges[1:])
     oriented, visited = [], []
@@ -68,11 +69,11 @@ def ordered_wire(edges, *, reverse=False, tolerance=1e-7):
             previous = ends(oriented[-1])[1]
             if previous.Distance(a) > tolerance:
                 if previous.Distance(b) > tolerance:
-                    raise ValueError("Le parcours est discontinu ; sélectionnez les courbes dans leur ordre.")
+                    raise ValueError(tr("Le parcours est discontinu ; sélectionnez les courbes dans leur ordre."))
                 edge = topods.Edge(edge.Reversed())
                 a, b = b, a
             if any(a.Distance(old) <= tolerance for old in visited[:-1]):
-                raise ValueError("Le parcours contient une branche ou revient sur un sommet déjà parcouru.")
+                raise ValueError(tr("Le parcours contient une branche ou revient sur un sommet déjà parcouru."))
         oriented.append(edge)
         visited.append(a)
     if reverse:
@@ -81,8 +82,8 @@ def ordered_wire(edges, *, reverse=False, tolerance=1e-7):
     for edge in oriented:
         maker.Add(edge)
         if not maker.IsDone():
-            raise ValueError("Impossible d’assembler le parcours continu.")
+            raise ValueError(tr("Impossible d’assembler le parcours continu."))
     wire = maker.Wire()
     if not BRepCheck_Analyzer(wire, True).IsValid():
-        raise ValueError("Le parcours n’est pas un fil valide.")
+        raise ValueError(tr("Le parcours n’est pas un fil valide."))
     return wire

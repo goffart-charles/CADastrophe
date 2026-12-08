@@ -3,6 +3,7 @@
 Adapters validate native results before returning READY. Failed prefixes carry
 diagnostics, block their dependents and never retain an old published shape.
 """
+from cadastrophe.i18n import tr
 from dataclasses import fields, replace
 from types import MappingProxyType
 
@@ -35,33 +36,33 @@ def validate_graph(objects):
     claimed, edges = set(), {}
     for body in bodies.values():
         if (body.source_kind is None) != (body.source_shape is None):
-            raise ValueError("La base statique exige sa B-Rep source indépendante.")
+            raise ValueError(tr("La base statique exige sa B-Rep source indépendante."))
         if not body.features and body.source_kind is None:
-            raise ValueError("Un corps exige une base statique ou une extrusion initiale.")
+            raise ValueError(tr("Un corps exige une base statique ou une extrusion initiale."))
         previous = None
         for index, key in enumerate(body.features):
             feature = functions.get(key)
             if feature is None or feature.body_id != body.id or key in claimed:
-                raise ValueError("Ordre, propriétaire ou référence de fonction invalide.")
+                raise ValueError(tr("Ordre, propriétaire ou référence de fonction invalide."))
             claimed.add(key)
             first_extrusion = index == 0 and body.source_kind is None
             if (feature.operation is Operation.NEW_BODY) != first_extrusion:
-                raise ValueError("new_body doit être la base initiale d'un nouveau corps.")
+                raise ValueError(tr("new_body doit être la base initiale d'un nouveau corps."))
             for source, contours in feature.profile_sections:
                 sketch = objects.get(source.sketch_id)
                 if not isinstance(sketch, SketchSourceObject):
-                    raise ValueError("La source ne désigne pas une esquisse existante.")
+                    raise ValueError(tr("La source ne désigne pas une esquisse existante."))
                 # A missing contour is a repairable geometric reference, not
                 # a corrupt dependency graph. The native evaluator reports it.
                 if {ref.body_id for ref in source.supports} != set(sketch.body_dependencies):
-                    raise ValueError("Les états producteurs des supports de l'esquisse doivent être explicites.")
+                    raise ValueError(tr("Les états producteurs des supports de l'esquisse doivent être explicites."))
                 inputs = {ref.body_id: ref for ref in source.supports}
                 if any(inputs.get(ref.body_id) != ref for ref in sketch.producer_refs):
-                    raise ValueError("Le producteur enregistré sur l’esquisse doit être conservé dans la fonction.")
+                    raise ValueError(tr("Le producteur enregistré sur l’esquisse doit être conservé dans la fonction."))
             inputs = feature_dependencies(objects, feature)
             deps = {inputs.predecessor.producer_id} if inputs.predecessor is not None and inputs.predecessor.producer_id is not None else set()
             if isinstance(feature, (ShellFeature, DraftFeature, ThreadFeature)) and feature.input_state != BodyStateRef(body.id, previous):
-                raise ValueError("La fonction doit référencer l’état immédiatement précédent de son corps.")
+                raise ValueError(tr("La fonction doit référencer l’état immédiatement précédent de son corps."))
             for ref in inputs.evaluation_states:
                 target = bodies.get(ref.body_id)
                 if target is None:
@@ -70,20 +71,20 @@ def validate_graph(objects):
                     if (static is not None and static.kind is ObjectType.BODY
                             and static.shape is not None and ref.producer_id is None):
                         continue  # Existing primitive/import: explicit static producer.
-                    raise ValueError("Corps de support absent ou non paramétrique.")
+                    raise ValueError(tr("Corps de support absent ou non paramétrique."))
                 if ref.producer_id is None:
                     if target.source_kind is None:
-                        raise ValueError("Le support ne possède pas de base statique.")
+                        raise ValueError(tr("Le support ne possède pas de base statique."))
                 else:
                     if ref.producer_id not in target.features:
-                        raise ValueError("Fonction productrice de support absente de ce corps.")
+                        raise ValueError(tr("Fonction productrice de support absente de ce corps."))
                     if target.id == body.id and target.features.index(ref.producer_id) >= index:
-                        raise ValueError("Une fonction ne peut pas référencer un résultat futur.")
+                        raise ValueError(tr("Une fonction ne peut pas référencer un résultat futur."))
                     deps.add(ref.producer_id)
             edges[key] = deps
             previous = key
     if claimed != set(functions):
-        raise ValueError("Fonction orpheline ou corps cible absent.")
+        raise ValueError(tr("Fonction orpheline ou corps cible absent."))
     # Kahn's algorithm avoids recursion depth limits on long histories.
     followers = {key: set() for key in edges}
     for key, deps in edges.items():
@@ -100,7 +101,7 @@ def validate_graph(objects):
             if pending[child] == 0:
                 ready.append(child)
     if count != len(edges):
-        raise ValueError("Dépendance circulaire entre les fonctions et leurs esquisses.")
+        raise ValueError(tr("Dépendance circulaire entre les fonctions et leurs esquisses."))
     return edges
 
 
@@ -286,7 +287,7 @@ def invalidate(document, changed_ids, *, notify=True):
 
 def body_result(document, body_id):
     if not isinstance(document.objects[body_id], BodyObject):
-        raise ValueError("Un corps de construction est requis.")
+        raise ValueError(tr("Un corps de construction est requis."))
     return document._body_results.get(body_id, EvaluationResult(ResultStatus.DIRTY, message="Corps à évaluer."))
 
 
@@ -296,7 +297,7 @@ def last_valid_result(document, body_id):
     It is not serialized, displayed automatically, or used as a rebuild fallback.
     """
     if not isinstance(document.objects[body_id], BodyObject):
-        raise ValueError("Un corps de construction est requis.")
+        raise ValueError(tr("Un corps de construction est requis."))
     return document._body_last_valid_results.get(body_id)
 
 
@@ -306,20 +307,20 @@ def result_at(document, ref):
         from ..document import ObjectType
         if body is not None and body.kind is ObjectType.BODY and body.shape is not None and ref.producer_id is None:
             return EvaluationResult(ResultStatus.READY, body.shape)
-        raise ValueError("Corps producteur absent.")
+        raise ValueError(tr("Corps producteur absent."))
     if ref.producer_id is None:
         if body.source_shape is None:
-            raise ValueError("Ce corps ne possède pas de base statique.")
+            raise ValueError(tr("Ce corps ne possède pas de base statique."))
         return EvaluationResult(ResultStatus.READY, body.source_shape)
     if ref.producer_id not in body.features:
-        raise ValueError("Fonction productrice absente de ce corps.")
+        raise ValueError(tr("Fonction productrice absente de ce corps."))
     return document._body_prefixes.get(body.id, {}).get(ref, EvaluationResult(ResultStatus.DIRTY, message="État producteur à évaluer."))
 
 
 def prefix_results(document, body_id):
     """Read-only validated intermediate results, for atomic history publication."""
     if not isinstance(document.objects.get(body_id), BodyObject):
-        raise ValueError("Un corps de construction est requis.")
+        raise ValueError(tr("Un corps de construction est requis."))
     return MappingProxyType(dict(document._body_prefixes.get(body_id, {})))
 
 
@@ -347,9 +348,9 @@ def preview_feature_steps(document, feature, adapter_factory, *, at_feature=Fals
     """
     previous = document.objects.get(feature.id)
     if not isinstance(previous, ConstructionFeature) or not isinstance(feature, ConstructionFeature):
-        raise ValueError("Une fonction de construction existante est requise.")
+        raise ValueError(tr("Une fonction de construction existante est requise."))
     if (feature.body_id, feature.operation, feature.recipe_source) != (previous.body_id, previous.operation, previous.recipe_source):
-        raise ValueError("L’édition doit conserver le propriétaire, l’opération et la source.")
+        raise ValueError(tr("L’édition doit conserver le propriétaire, l’opération et la source."))
     snapshot = dict(document.objects)
     candidate = {**snapshot, feature.id: feature}
     validate_graph(candidate)
@@ -437,7 +438,7 @@ def preview_construction_steps(document, candidate, affected, adapter_factory, *
                 or document.variables != source_variables
                 or document.configuration_state != source_configuration
                 or document.parameter_scope != source_scope):
-            raise ValueError("Le document a changé pendant l’aperçu ; résultat abandonné.")
+            raise ValueError(tr("Le document a changé pendant l’aperçu ; résultat abandonné."))
         if cache is not None:
             cache.update(detached._body_evaluation_cache)
         return results, prefixes
@@ -461,7 +462,7 @@ def _evaluate_body_steps(document, body_id, adapter, *, preserve_revision=False,
     validate_graph(objects)
     body = objects[body_id]
     if not isinstance(body, BodyObject):
-        raise ValueError("Un corps de construction est requis.")
+        raise ValueError(tr("Un corps de construction est requis."))
     from .prefix_signatures import state_signatures
     signatures = state_signatures(objects)
     token = getattr(adapter, "cache_key", adapter)
@@ -481,7 +482,7 @@ def _evaluate_body_steps(document, body_id, adapter, *, preserve_revision=False,
                  for index, key in enumerate(obj.features)}
     inactive_ids = {obj.id for obj in objects.values() if isinstance(obj, ConstructionFeature) and not obj.enabled}
     if stop_at is not None and stop_at not in body.features:
-        raise ValueError("Fonction absente de l’historique du corps.")
+        raise ValueError(tr("Fonction absente de l’historique du corps."))
     root = BodyStateRef(body_id, stop_at if stop_at is not None else body.features[-1] if body.features else None)
     pending = [root]
     resolved = set()
@@ -555,7 +556,7 @@ def _evaluate_body_steps(document, body_id, adapter, *, preserve_revision=False,
                         before = objects[feature.body_id].features[:positions[feature.id]]
                         roots = tuple(key for key in before if key in inactive_ids)
                         if roots:
-                            raise InactiveReferenceError("Ancienne sélection d'arêtes après désactivation : choisissez des arêtes nommées.", roots)
+                            raise InactiveReferenceError(tr("Ancienne sélection d'arêtes après désactivation : choisissez des arêtes nommées."), roots)
                     prepare = getattr(adapter, "prepare_feature", None)
                     if callable(prepare):
                         prepare(feature, previous, MappingProxyType(supports))
@@ -568,7 +569,7 @@ def _evaluate_body_steps(document, body_id, adapter, *, preserve_revision=False,
                     else:
                         result = adapter.evaluate(*arguments)
                     if not isinstance(result, EvaluationResult):
-                        raise ValueError("Contrat de résultat du calcul invalide.")
+                        raise ValueError(tr("Contrat de résultat du calcul invalide."))
                 except Exception as exc:
                     message = f"Échec du calcul : {exc}"
                     reference = getattr(exc, "reference", None)
@@ -592,7 +593,7 @@ def _evaluate_body_steps(document, body_id, adapter, *, preserve_revision=False,
     result = memo[root]
     # An adapter cannot publish a result computed from a changed document.
     if any(document.objects.get(key) is not obj for key, obj in objects.items()) or set(document.objects) != set(objects):
-        raise RuntimeError("Le document a changé pendant l'évaluation ; résultat abandonné.")
+        raise RuntimeError(tr("Le document a changé pendant l'évaluation ; résultat abandonné."))
     for ref, state in memo.items():
         if state.status is ResultStatus.READY and adapter is not None:
             document._body_evaluation_cache[ref] = (token, signatures[ref], state)
@@ -663,26 +664,26 @@ def result_receipts(objects, results, prefixes=None):
     receipts = {}
     prefixes = prefixes or {}
     if set(prefixes) - set(results):
-        raise ValueError("Les états intermédiaires exigent un résultat final validé.")
+        raise ValueError(tr("Les états intermédiaires exigent un résultat final validé."))
     for key, result in results.items():
         if not isinstance(objects.get(key), BodyObject) or not isinstance(result, EvaluationResult):
-            raise ValueError("Un résultat calculé doit désigner un corps de construction.")
+            raise ValueError(tr("Un résultat calculé doit désigner un corps de construction."))
         body = objects[key]
         states = dict(prefixes.get(key, {}))
         if result.status is not ResultStatus.READY:
             required = {BodyStateRef(key, fid) for fid in body.features}
             if (result.feature_id not in body.features or not required <= set(states)
                     or result.status not in (ResultStatus.ERROR, ResultStatus.BLOCKED, ResultStatus.UNAVAILABLE)):
-                raise ValueError("Un échec publié exige ses préfixes calculés et sa fonction responsable.")
+                raise ValueError(tr("Un échec publié exige ses préfixes calculés et sa fonction responsable."))
         for ref, state in states.items():
             if (not isinstance(ref, BodyStateRef) or ref.body_id != key
                     or (ref.producer_id is None and body.source_shape is None)
                     or (ref.producer_id is not None and ref.producer_id not in body.features)
                     or not isinstance(state, EvaluationResult)):
-                raise ValueError("État intermédiaire de construction invalide.")
+                raise ValueError(tr("État intermédiaire de construction invalide."))
         last = BodyStateRef(key, body.features[-1] if body.features else None)
         if last in states and states[last].shape is not result.shape:
-            raise ValueError("L’état final ne correspond pas au résultat publié.")
+            raise ValueError(tr("L’état final ne correspond pas au résultat publié."))
         states[last] = result
         receipts[key] = result_signature(objects, key), result, states
     return receipts
@@ -696,7 +697,7 @@ def publish_result(document, body_id, result, *, notify=True, prefixes=None):
     """
     body = document.objects[body_id]
     if not isinstance(body, BodyObject) or not isinstance(result, EvaluationResult):
-        raise ValueError("Résultat de corps invalide.")
+        raise ValueError(tr("Résultat de corps invalide."))
     document._objects[body_id] = replace(body, shape=result.shape)
     document._body_results[body_id] = result
     if result.status is ResultStatus.READY:
@@ -718,7 +719,7 @@ class BodyHistory:
 
     def _check(self):
         if self.closed:
-            raise RuntimeError("Service de construction fermé.")
+            raise RuntimeError(tr("Service de construction fermé."))
 
     def update(self, document, *, objects=(), remove=(), title="Modifier la construction"):
         self._check()
@@ -731,7 +732,7 @@ class BodyHistory:
         self._check()
         obj = document.objects[object_id]
         if type(obj) is not SceneObject or obj.kind is not ObjectType.BODY or obj.shape is None:
-            raise ValueError("Seul un corps B-Rep existant sans historique peut être adopté.")
+            raise ValueError(tr("Seul un corps B-Rep existant sans historique peut être adopté."))
         body = BodyObject(**{f.name: getattr(obj, f.name) for f in fields(SceneObject)},
                           source_shape=obj.shape, source_kind=source_kind)
         document.update_construction((body,), title="Adopter une base statique")

@@ -1,16 +1,17 @@
 """Strict E1 entity parameters shared by project persistence and E4 clipboard."""
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 from .model import Arc, Circle, Point, Segment, Vec2, Ellipse, Spline
 
 
 def _fields(data, names):
     if type(data) is not dict or set(data) != set(names.split()):
-        raise ValueError("Champs d’esquisse manquants ou inconnus.")
+        raise ValueError(tr("Champs d’esquisse manquants ou inconnus."))
 
 
 def _vec2(value):
     if type(value) is not list or len(value) != 2:
-        raise ValueError("Deux coordonnées locales sont requises.")
+        raise ValueError(tr("Deux coordonnées locales sont requises."))
     return Vec2(*value)
 
 
@@ -42,10 +43,10 @@ def _encode_entity(entity):
 
 def _decode_entity(data):
     if type(data) is not dict:
-        raise ValueError("Une entité typée est requise.")
+        raise ValueError(tr("Une entité typée est requise."))
     construction = data.get("construction", False)
     if type(construction) is not bool:
-        raise ValueError("Le statut de construction doit être booléen.")
+        raise ValueError(tr("Le statut de construction doit être booléen."))
     geometry = dict(data)
     geometry.pop("construction", None)
     text_group = geometry.pop("text_group", None)
@@ -54,13 +55,13 @@ def _decode_entity(data):
 
 def _decode_geometry(data):
     if type(data) is not dict or type(data.get("type")) is not str:
-        raise ValueError("Une entité typée est requise.")
+        raise ValueError(tr("Une entité typée est requise."))
     kind = data["type"]
     parameters = {"point": "position", "segment": "start end", "circle": "center radius",
                   "arc": "center radius start_angle sweep", "ellipse": "center major_radius minor_radius rotation",
                   "spline": "points closed"}
     if kind not in parameters:
-        raise ValueError(f"Type d’entité inconnu : {kind}.")
+        raise ValueError(tr('Type d’entité inconnu : {0}.', kind))
     explicit = kind == "spline" and "degree" in data
     _fields(data, "id type " + parameters[kind] + (" degree knots weights" if explicit else ""))
     if kind == "point":
@@ -73,9 +74,9 @@ def _decode_geometry(data):
         return Ellipse(_vec2(data["center"]), data["major_radius"], data["minor_radius"], data["rotation"], id=data["id"])
     if kind == "spline":
         if type(data["points"]) is not list:
-            raise ValueError("Les pôles doivent être une liste.")
+            raise ValueError(tr("Les pôles doivent être une liste."))
         if explicit and (type(data["knots"]) is not list or type(data["weights"]) is not list):
-            raise ValueError("Les nœuds et poids doivent être des listes.")
+            raise ValueError(tr("Les nœuds et poids doivent être des listes."))
         return Spline(tuple(_vec2(p) for p in data["points"]), data["closed"],
                       data.get("degree"), tuple(data.get("knots", ())), tuple(data.get("weights", ())), id=data["id"])
     return Arc(_vec2(data["center"]), data["radius"], data["start_angle"], data["sweep"], id=data["id"])

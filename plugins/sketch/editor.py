@@ -1,4 +1,5 @@
 """Persistent plane editor: native preview + click drafting, never an undo per move."""
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 import logging
 from math import degrees
@@ -82,24 +83,24 @@ class SketchEditSession:
         self.details = QLabel()
         self.details.setWordWrap(True)
         layout.addWidget(self.details)
-        self.context_title = QLabel("Esquisse")
+        self.context_title = QLabel(tr("Esquisse"))
         self.context_title.setProperty("role","panelTitle")
         layout.addWidget(self.context_title)
         layout.addWidget(self.reference_image.create_panel(widget))
         self.polygon_options = QWidget(widget)
         options = QHBoxLayout(self.polygon_options)
-        options.addWidget(QLabel("Côtés"))
+        options.addWidget(QLabel(tr("Côtés")))
         self.polygon_count = QSpinBox()
         self.polygon_count.setRange(3, 64)
         self.polygon_count.setValue(6)
         options.addWidget(self.polygon_count)
-        self.polygon_incircle = QCheckBox("Cercle inscrit")
+        self.polygon_incircle = QCheckBox(tr("Cercle inscrit"))
         options.addWidget(self.polygon_incircle)
         layout.addWidget(self.polygon_options)
         self.spline_options = QWidget(widget)
         options = QHBoxLayout(self.spline_options)
-        self.spline_closed = QCheckBox("Spline fermée")
-        self.finish_spline = QPushButton("Terminer (Entrée)")
+        self.spline_closed = QCheckBox(tr("Spline fermée"))
+        self.finish_spline = QPushButton(tr("Terminer (Entrée)"))
         options.addWidget(self.spline_closed)
         options.addWidget(self.finish_spline)
         layout.addWidget(self.spline_options)
@@ -118,15 +119,15 @@ class SketchEditSession:
         for label in (self.instructions, self.values):
             label.setWordWrap(True)
             layout.addWidget(label)
-        note = QLabel("Échap : quitter l’outil\nMilieu : rotation · Ctrl+milieu : pan\nAlt+milieu : roulis · Molette : zoom\nCtrl+8 : vue normale au support\n"
-                      "Ctrl+Z/Y : annuler / rétablir\nAccrochages : Préférences > Esquisse\nRelations et cotes : panneau ci-dessous.")
+        note = QLabel(tr("Échap : quitter l’outil\nMilieu : rotation · Ctrl+milieu : pan\nAlt+milieu : roulis · Molette : zoom\nCtrl+8 : vue normale au support\n"
+                      "Ctrl+Z/Y : annuler / rétablir\nAccrochages : Préférences > Esquisse\nRelations et cotes : panneau ci-dessous."))
         # Short fixed lines keep the help readable in a narrow parameter panel.
         # without a nested word-wrap height negotiation in the scroll area.
         note.setWordWrap(True)
         self.navigation_note = note
         note.setProperty("role", "secondaryText")
         help_button = QToolButton()
-        help_button.setText("Aide et navigation")
+        help_button.setText(tr("Aide et navigation"))
         help_button.setCheckable(True)
         help_button.setArrowType(Qt.ArrowType.RightArrow)
         help_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
@@ -395,9 +396,11 @@ class SketchEditSession:
             selected = self.interaction.selected
             entity = self.document.objects[self.object_id].sketch.entity(selected[0]) if len(selected) == 1 else None
             name = {"segment":"Propriétés de ligne","circle":"Propriétés du cercle","arc":"Propriétés de l’arc","point":"Propriétés du point"}.get(entity.kind if entity else "","Esquisse")
-            self.context_title.setText(TITLES.get(self.draft.tool) or ("Cotes au clic" if self.view_tools.mode == "dimension" else "Contraintes d’esquisse" if active else name))
+            self.context_title.setText(tr(TITLES.get(self.draft.tool) or
+                                          ("Cotes au clic" if self.view_tools.mode == "dimension" else
+                                           "Contraintes d’esquisse" if active else name)))
             if self.checking_profiles:
-                self.context_title.setText("Vérifier l’esquisse")
+                self.context_title.setText(tr("Vérifier l’esquisse"))
             self.profile_panel.setVisible(self.checking_profiles or (selecting and not active and not selected))
             self.profile_panel.refresh(self.document.objects[self.object_id].sketch)
         if self.corner_panel is not None:
@@ -413,8 +416,7 @@ class SketchEditSession:
         if self.details is not None and self.document is not None:
             obj = self.document.objects[self.object_id]
             count = len(self.interaction.selected) if self.interaction is not None else 0
-            self.details.setText(f"{obj.name}\nSupport : {self.workplane.name}\n"
-                                 f"{len(obj.sketch.entities)} entité(s) · {count} sélectionnée(s)")
+            self.details.setText(tr('{0}\nSupport : {1}\n{2} entité(s) · {3} sélectionnée(s)', obj.name, self.workplane.name, len(obj.sketch.entities), count))
         self._feedback()
         if self.tool_changed:
             self.tool_changed()
@@ -437,7 +439,7 @@ class SketchEditSession:
             try:
                 make_annotation(sketch, constraint, self.surface.units, self.surface.pixel_ratio, self.surface.preferences.theme)
             except (TypeError, ValueError, RuntimeError) as exc:
-                raise ValueError(f"Annotation impossible : {exc}") from exc
+                raise ValueError(tr('Annotation impossible : {0}', exc)) from exc
 
     def mutate(self, action):
         self._committing = True
@@ -598,17 +600,17 @@ class SketchEditSession:
                   "ellipse": ("Cliquer le centre.", "Cliquer l’extrémité du premier axe.", "Cliquer pour définir le second axe."),
                   "spline": ("Cliquer les pôles de contrôle ; Entrée termine la spline.",)}
         stages["construction_line"] = stages["line"]
-        self.instructions.setText(f"{TITLES[tool]} — {stages[tool][min(len(anchors), len(stages[tool])-1)]}" if tool
-                                  else "Sélectionner une entité · Ctrl : sélection multiple · Glisser : déplacer\n"
-                                       "Glisser dans le vide : sélection fenêtre · Poignées : ajuster")
+        self.instructions.setText(f"{tr(TITLES[tool])} — {tr(stages[tool][min(len(anchors), len(stages[tool])-1)])}" if tool
+                                  else tr("Sélectionner une entité · Ctrl : sélection multiple · Glisser : déplacer\n"
+                                       "Glisser dans le vide : sélection fenêtre · Poignées : ajuster"))
         if self.view_tools is not None and self.view_tools.mode is not None:
-            self.instructions.setText("Cotes au clic — cliquer une ou deux références, puis dans le vide pour placer. Échap : retirer la dernière référence."
+            self.instructions.setText(tr("Cotes au clic — cliquer une ou deux références, puis dans le vide pour placer. Échap : retirer la dernière référence.")
                                       if self.view_tools.mode == "dimension" else
-                                      "Relations — sélectionner dans la vue · Ctrl : deuxième référence · choisir une relation verte.")
+                                      tr("Relations — sélectionner dans la vue · Ctrl : deuxième référence · choisir une relation verte."))
         if self.checking_profiles:
-            self.instructions.setText("Choisir un défaut dans la liste pour repérer ses entités. Échap ou cliquer dans la vue pour revenir à l’édition.")
+            self.instructions.setText(tr("Choisir un défaut dans la liste pour repérer ses entités. Échap ou cliquer dans la vue pour revenir à l’édition."))
         if self.reference_image.editing:
-            self.instructions.setText("Glisser l’image pour la déplacer · carrés : redimensionner · rond : pivoter · Échap : reprendre le dessin.")
+            self.instructions.setText(tr("Glisser l’image pour la déplacer · carrés : redimensionner · rond : pivoter · Échap : reprendre le dessin."))
         values = []
         if self.surface is not None:
             length = self.surface.units.format_length
@@ -618,22 +620,23 @@ class SketchEditSession:
             if entities:
                 entity = entities[0]
                 if tool == "rectangle":
-                    values.append(f"Largeur : {length(abs(point.u - anchors[0].u))}\n"
-                                  f"Hauteur : {length(abs(point.v - anchors[0].v))}")
+                    values.append(tr("Largeur : {0}\nHauteur : {1}", length(abs(point.u - anchors[0].u)),
+                                     length(abs(point.v - anchors[0].v))))
                 elif isinstance(entity, Circle):
-                    values.append(f"Rayon : {length(entity.radius)}")
+                    values.append(tr("Rayon : {0}", length(entity.radius)))
                     if type(entity) is Arc:
-                        values.append(f"Balayage : {degrees(entity.sweep):.1f}°")
+                        values.append(tr("Balayage : {0:.1f}°", degrees(entity.sweep)))
                 elif type(entity) is Ellipse:
-                    values.append(f"Demi-axes : {length(entity.major_radius)} × {length(entity.minor_radius)}")
+                    values.append(tr("Demi-axes : {0} × {1}", length(entity.major_radius), length(entity.minor_radius)))
                 elif type(entity) is Spline:
-                    values.append(f"{len(entity.points)} pôles · {'fermée' if entity.closed else 'ouverte'}")
+                    values.append(tr("{0} pôles · {1}", len(entity.points), tr("fermée" if entity.closed else "ouverte")))
                 elif type(entity) is Segment:
-                    values.append(f"{'Rayon' if tool == 'arc' else 'Longueur'} : {length(distance(entity.start, entity.end))}")
+                    values.append(tr("Rayon : {0}" if tool == "arc" else "Longueur : {0}",
+                                     length(distance(entity.start, entity.end))))
         if self.notice is not None:
             self.notice.set_message(self.error)
         if self.snap_result is not None:
-            values.append("Accrochage : " + self.snap_result.label)
+            values.append(tr("Accrochage : {0}", tr(self.snap_result.label)))
         self.values.setText("\n".join(values))
 
     def report_error(self,message):
@@ -669,7 +672,7 @@ class SketchEditSession:
         self._revision = obj.revision
         self.reference_image.refresh()
         if self.details is not None:
-            self.details.setText(f"{obj.name}\nSupport : {self.workplane.name}\n{len(obj.sketch.entities)} entité(s)")
+            self.details.setText(tr('{0}\nSupport : {1}\n{2} entité(s)', obj.name, self.workplane.name, len(obj.sketch.entities)))
         self.state = self.draft.state
         if not self._committing:
             if self.interaction is not None:

@@ -1,4 +1,5 @@
 """Construction records in the existing Document, without native imports."""
+from cadastrophe.i18n import tr
 from dataclasses import dataclass, field, replace
 
 from ..document import SceneObject, ObjectType
@@ -44,16 +45,16 @@ class BodyObject(SceneObject):
     def __post_init__(self):
         super().__post_init__()
         if self.kind is not ObjectType.BODY or self.plane is not None:
-            raise ValueError("Un corps de construction doit être de type body.")
+            raise ValueError(tr("Un corps de construction doit être de type body."))
         if type(self.features) is not tuple or len(set(self.features)) != len(self.features):
-            raise ValueError("Ordre de fonctions invalide ou dupliqué.")
+            raise ValueError(tr("Ordre de fonctions invalide ou dupliqué."))
         for key in self.features:
             uuid(key)
         if self.source_kind not in (None, "primitive", "import", "static"):
-            raise ValueError("Origine de base statique inconnue.")
+            raise ValueError(tr("Origine de base statique inconnue."))
         # During codec decode the separately stored source is not attached yet.
         if self.source_kind is None and self.source_shape is not None:
-            raise ValueError("Une B-Rep source exige une origine explicite.")
+            raise ValueError(tr("Une B-Rep source exige une origine explicite."))
 
 
 @dataclass(frozen=True)
@@ -64,7 +65,7 @@ class ConstructionFeature(SceneObject):
     def __post_init__(self):
         super().__post_init__()
         if type(self.enabled) is not bool:
-            raise ValueError("L'activation d'une fonction doit être booléenne.")
+            raise ValueError(tr("L'activation d'une fonction doit être booléenne."))
 
     @property
     def evaluation_inputs(self):
@@ -111,12 +112,12 @@ class EdgeFeature(ConstructionFeature):
         super().__post_init__()
         uuid(self.body_id)
         if self.kind is not ObjectType.FEATURE or not isinstance(self.operation, Operation) or self.operation not in (Operation.FILLET, Operation.CHAMFER):
-            raise ValueError("Fonction de traitement d’arêtes invalide.")
+            raise ValueError(tr("Fonction de traitement d’arêtes invalide."))
         if not isinstance(self.parameters, EdgeParameters):
-            raise ValueError("Paramètres d’arêtes invalides.")
+            raise ValueError(tr("Paramètres d’arêtes invalides."))
         allowed = {"symmetric", "variable"} if self.operation is Operation.FILLET else {"symmetric", "two_distances", "distance_angle"}
         if self.parameters.mode not in allowed:
-            raise ValueError("Méthode incompatible avec cette fonction.")
+            raise ValueError(tr("Méthode incompatible avec cette fonction."))
 
 
 @dataclass(frozen=True)
@@ -133,9 +134,9 @@ class ShellFeature(ConstructionFeature):
         if (self.kind is not ObjectType.FEATURE or self.operation is not Operation.SHELL
                 or not isinstance(self.input_state, BodyStateRef) or self.input_state.body_id != self.body_id
                 or not isinstance(self.parameters, ShellParameters)):
-            raise ValueError("Description de coque invalide.")
+            raise ValueError(tr("Description de coque invalide."))
         if any(r.object_id != self.body_id for r in self.parameters.faces):
-            raise ValueError("Les faces à ouvrir doivent appartenir au corps de la coque.")
+            raise ValueError(tr("Les faces à ouvrir doivent appartenir au corps de la coque."))
 
     @property
     def geometry_references(self):
@@ -164,9 +165,9 @@ class DraftFeature(ConstructionFeature):
         if (self.kind is not ObjectType.FEATURE or self.operation is not Operation.DRAFT
                 or not isinstance(self.input_state, BodyStateRef) or self.input_state.body_id != self.body_id
                 or not isinstance(self.parameters, DraftParameters)):
-            raise ValueError("Description de dépouille invalide.")
+            raise ValueError(tr("Description de dépouille invalide."))
         if any(r.object_id != self.body_id for r in self.parameters.faces):
-            raise ValueError("Les faces à dépouiller doivent appartenir au corps de la dépouille.")
+            raise ValueError(tr("Les faces à dépouiller doivent appartenir au corps de la dépouille."))
 
     @property
     def geometry_references(self):
@@ -196,19 +197,19 @@ class ExtrusionFeature(ConstructionFeature):
     def __post_init__(self):
         super().__post_init__()
         if self.kind is not ObjectType.FEATURE:
-            raise ValueError("Une opération est un objet logique sans B-Rep.")
+            raise ValueError(tr("Une opération est un objet logique sans B-Rep."))
         uuid(self.body_id)
         if (not isinstance(self.operation, Operation) or not isinstance(self.source, SketchInput)
                 or not isinstance(self.parameters, ExtrusionParameters)):
-            raise ValueError("Description de fonction invalide.")
+            raise ValueError(tr("Description de fonction invalide."))
         if self.operation is not Operation.CUT and self.target_dependent_effect:
-            raise ValueError("À travers tout est réservé aux enlèvements de matière.")
+            raise ValueError(tr("À travers tout est réservé aux enlèvements de matière."))
         if self.operation is Operation.CUT and self.parameters.start_offset:
-            raise ValueError("Le départ décalé est réservé aux ajouts par extrusion.")
+            raise ValueError(tr("Le départ décalé est réservé aux ajouts par extrusion."))
         if self.operation is Operation.BOSS and not self.parameters.merge_result:
-            raise ValueError("Un bossage dans un corps exige la fusion ; utiliser new_body sinon.")
+            raise ValueError(tr("Un bossage dans un corps exige la fusion ; utiliser new_body sinon."))
         if self.operation not in (Operation.NEW_BODY, Operation.BOSS, Operation.CUT):
-            raise ValueError("Opération incompatible avec une extrusion.")
+            raise ValueError(tr("Opération incompatible avec une extrusion."))
 
 
 @dataclass(frozen=True)
@@ -225,7 +226,7 @@ class RevolutionFeature(ConstructionFeature):
         uuid(self.body_id)
         if (self.kind is not ObjectType.FEATURE or self.operation not in (Operation.NEW_BODY, Operation.BOSS, Operation.CUT)
                 or not isinstance(self.source, SketchInput) or not isinstance(self.parameters, RevolutionParameters)):
-            raise ValueError("Description de révolution invalide.")
+            raise ValueError(tr("Description de révolution invalide."))
 
     @property
     def geometry_references(self):
@@ -246,7 +247,7 @@ class SweepFeature(ConstructionFeature):
         uuid(self.body_id)
         if (self.kind is not ObjectType.FEATURE or self.operation not in (Operation.NEW_BODY, Operation.BOSS, Operation.CUT)
                 or not isinstance(self.source, SketchInput) or not isinstance(self.parameters, SweepParameters)):
-            raise ValueError("Description de balayage invalide.")
+            raise ValueError(tr("Description de balayage invalide."))
 
     @property
     def geometry_references(self):
@@ -266,7 +267,7 @@ class LoftFeature(ConstructionFeature):
         uuid(self.body_id)
         if (self.kind is not ObjectType.FEATURE or self.operation not in (Operation.NEW_BODY, Operation.BOSS, Operation.CUT)
                 or not isinstance(self.parameters, LoftParameters)):
-            raise ValueError("Description de lissage invalide.")
+            raise ValueError(tr("Description de lissage invalide."))
 
     @property
     def profile_sections(self):
@@ -301,7 +302,7 @@ class HoleFeature(ConstructionFeature):
         if (self.kind is not ObjectType.FEATURE or self.operation is not Operation.CUT
                 or not isinstance(self.source, SketchInput) or not isinstance(self.parameters, HoleParameters)
                 or any(r.object_id != self.source.sketch_id for r in self.parameters.positions)):
-            raise ValueError("Description de perçage guidé invalide.")
+            raise ValueError(tr("Description de perçage guidé invalide."))
 
     @property
     def profile_sections(self):
@@ -343,7 +344,7 @@ class ThreadFeature(ConstructionFeature):
         if (self.kind is not ObjectType.FEATURE or self.operation is not Operation.CUT
                 or not isinstance(self.input_state, BodyStateRef) or self.input_state.body_id != self.body_id
                 or not isinstance(self.parameters, ThreadParameters) or self.parameters.face.object_id != self.body_id):
-            raise ValueError("Description de filetage invalide.")
+            raise ValueError(tr("Description de filetage invalide."))
 
     @property
     def geometry_references(self):
@@ -379,7 +380,7 @@ class ReplayFeature(ConstructionFeature):
         uuid(self.body_id)
         if (self.kind is not ObjectType.FEATURE or not isinstance(self.parameters, ReplayParameters)
                 or self.operation not in (Operation.MIRROR, Operation.LINEAR_PATTERN, Operation.CIRCULAR_PATTERN)):
-            raise ValueError("Description de symétrie ou répétition invalide.")
+            raise ValueError(tr("Description de symétrie ou répétition invalide."))
 
     @property
     def geometry_references(self):

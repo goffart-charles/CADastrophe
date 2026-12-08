@@ -1,4 +1,5 @@
 """Mouse-transparent tracing aid and an explicit image placement mode."""
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 from math import atan2, hypot, isfinite, remainder, tau
 
@@ -14,25 +15,25 @@ def load_image(path, center, width):
     reader.setAutoTransform(True)
     size = reader.size()
     if not size.isValid() or size.width()*size.height() > 64_000_000:
-        raise ValueError("Image illisible ou trop grande.")
+        raise ValueError(tr("Image illisible ou trop grande."))
     if max(size.width(), size.height()) > MAX_REFERENCE_IMAGE_SIDE:
         reader.setScaledSize(size.scaled(MAX_REFERENCE_IMAGE_SIDE, MAX_REFERENCE_IMAGE_SIDE,
                                          Qt.AspectRatioMode.KeepAspectRatio))
     image = reader.read()
     if image.isNull():
-        raise ValueError("Impossible de lire cette image.")
+        raise ValueError(tr("Impossible de lire cette image."))
     while True:
         data = QByteArray()
         buffer = QBuffer(data)
         buffer.open(QIODevice.OpenModeFlag.WriteOnly)
         if not image.save(buffer, "PNG"):
-            raise ValueError("Impossible d’incorporer cette image.")
+            raise ValueError(tr("Impossible d’incorporer cette image."))
         if len(data) <= MAX_REFERENCE_IMAGE_BYTES:
             return ReferenceImage(bytes(data), center, width)
         image = image.scaled(max(1, image.width()*3//4), max(1, image.height()*3//4),
                              Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
         if image.isNull():
-            raise ValueError("Impossible de réduire cette image.")
+            raise ValueError(tr("Impossible de réduire cette image."))
 
 
 class ImageOverlay(QWidget):
@@ -110,18 +111,18 @@ class ReferenceImageTool:
         row.setContentsMargins(0, 0, 0, 0)
         self.open = QToolButton(self.group)
         self.open.setObjectName("sketchImportReferenceImage")
-        self.open.setText("Importer une image…")
+        self.open.setText(tr("Importer une image…"))
         self.open.clicked.connect(self.import_file)
         row.addWidget(self.open)
         self.edit = QToolButton(self.group)
         self.edit.setObjectName("sketchEditReferenceImage")
-        self.edit.setText("Placer")
+        self.edit.setText(tr("Placer"))
         self.edit.setCheckable(True)
         self.edit.toggled.connect(self.set_editing)
         row.addWidget(self.edit)
         self.remove = QToolButton(self.group)
         self.remove.setObjectName("sketchRemoveReferenceImage")
-        self.remove.setText("Retirer")
+        self.remove.setText(tr("Retirer"))
         self.remove.clicked.connect(self.remove_image)
         row.addWidget(self.remove)
         self.edit.hide()
@@ -172,7 +173,7 @@ class ReferenceImageTool:
             self.drag = self.candidate = None
         if self.group is not None:
             present = self.image is not None
-            self.open.setText("Remplacer l’image…" if present else "Importer une image…")
+            self.open.setText(tr("Remplacer l’image…") if present else tr("Importer une image…"))
             self.edit.setVisible(present)
             self.remove.setVisible(present)
             self.edit.blockSignals(True)
@@ -197,7 +198,7 @@ class ReferenceImageTool:
         surface = self.editor.surface
         if surface is None:
             return
-        path, _ = QFileDialog.getOpenFileName(surface.widget, "Importer une image de référence", "",
+        path, _ = QFileDialog.getOpenFileName(surface.widget, tr("Importer une image de référence"), "",
                                              "Images (*.png *.jpg *.jpeg *.bmp *.webp)")
         if not path:
             return

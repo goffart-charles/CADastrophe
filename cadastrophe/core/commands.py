@@ -11,6 +11,7 @@ from PySide6.QtCore import QObject, QEvent, Qt, Signal
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (QApplication, QWidget, QLineEdit, QTextEdit,
     QPlainTextEdit, QAbstractSpinBox, QComboBox)
+from ..i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -76,7 +77,7 @@ class CommandRegistry(QObject):
         """Temporarily implement a shell slot, retaining its ribbon QAction."""
         previous = self.command(command_id)
         if previous.implemented:
-            raise ValueError("Cette commande possède déjà une implémentation.")
+            raise ValueError(tr("Cette commande possède déjà une implémentation."))
         action = previous.action
         old = action.text(), action.toolTip(), action.statusTip()
         self._commands[command_id] = replace(previous, implemented=True, callback=implementation.trigger)
@@ -108,7 +109,7 @@ class CommandRegistry(QObject):
         for command in self:
             label = _search_text(command.label.replace("&", ""))
             category = _search_text(command.category)
-            haystack = _search_text(" ".join((label, category, command.id, *command.shortcuts)))
+            haystack = _search_text(" ".join((label, category, tr(command.category), command.id, *command.shortcuts)))
             if all(term in haystack for term in terms):
                 relevance = (0 if label == normalized else 1 if label.startswith(normalized)
                              else 2 if normalized in label else 3) if terms else 0
@@ -122,9 +123,9 @@ class CommandRegistry(QObject):
                  reason: str = "") -> QAction:
         self._validate_id(command_id)
         keys = self._validated_keys(command_id, shortcuts)
-        action = QAction(label, self)
-        action.setToolTip(reason or label)
-        action.setStatusTip(reason or label)
+        action = QAction(tr(label), self)
+        action.setToolTip(tr(reason or label))
+        action.setStatusTip(tr(reason or label))
         action.setEnabled(enabled and callback is not None)
         command = Command(command_id, category, action, callback, callback is not None)
         self._install(command, keys)

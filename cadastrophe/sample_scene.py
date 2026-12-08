@@ -1,4 +1,5 @@
 """Native geometry used by development scenarios; excluded from installations."""
+from cadastrophe.i18n import tr
 from OCC.Core.BRepAlgoAPI import BRepAlgoAPI_Cut
 from OCC.Core.BRepBuilderAPI import BRepBuilderAPI_MakeFace
 from OCC.Core.BRepFilletAPI import BRepFilletAPI_MakeFillet
@@ -25,7 +26,7 @@ def demo_document(name="Document de démonstration") -> Document:
     cut = BRepAlgoAPI_Cut(block, drill)
     cut.Build()
     if not cut.IsDone():
-        raise RuntimeError("Échec du perçage")
+        raise RuntimeError(tr("Échec du perçage"))
     doc.add(SceneObject("Bloc percé Ø20", cut.Shape(), (0.78, 0.66, 0.47)))
     rounded = BRepPrimAPI_MakeBox(gp_Pnt(-32, 20, 0), 64, 40, 24).Shape()
     fillet = BRepFilletAPI_MakeFillet(rounded)
@@ -35,7 +36,7 @@ def demo_document(name="Document de démonstration") -> Document:
         explorer.Next()
     fillet.Build()
     if not fillet.IsDone():
-        raise RuntimeError("Échec des congés")
+        raise RuntimeError(tr("Échec des congés"))
     doc.add(SceneObject("Bloc avec congés R3", fillet.Shape(), (0.50, 0.72, 0.68)))
     _add_reference_planes(doc)
     doc.history.clear()  # Generated scene is a baseline, not seven user edits.

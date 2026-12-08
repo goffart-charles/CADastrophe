@@ -1,4 +1,5 @@
 """Transactional activation of existing recipes using the common evaluator."""
+from cadastrophe.i18n import tr
 from dataclasses import replace
 
 from .feature_objects import ConstructionFeature
@@ -7,11 +8,11 @@ from .body_history import affected_bodies, preview_construction, validate_graph
 
 def set_enabled(document, object_ids, enabled, evaluator):
     if type(enabled) is not bool:
-        raise ValueError("L'activation doit être un booléen.")
+        raise ValueError(tr("L'activation doit être un booléen."))
     document.history._check_idle()
     keys = tuple(dict.fromkeys(object_ids))
     if not keys or any(not isinstance(document.objects.get(key), ConstructionFeature) for key in keys):
-        raise ValueError("Sélectionnez uniquement des fonctions de construction.")
+        raise ValueError(tr("Sélectionnez uniquement des fonctions de construction."))
     edits = {key: replace(document.objects[key], enabled=enabled) for key in keys
              if document.objects[key].enabled != enabled}
     if not edits:

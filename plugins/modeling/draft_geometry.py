@@ -1,4 +1,5 @@
 """Native neutral-plane draft; no approximation or saved result solid."""
+from cadastrophe.plugin_api import tr
 from math import radians
 
 from cadastrophe.geometry import WorkPlane, Vec3
@@ -14,20 +15,20 @@ def apply_draft(shape, parameters, neutral, direction, *, topology=None, trace=N
     from OCC.Core.gp import gp_Dir, gp_Pln, gp_Pnt
 
     if shape is None or len(checked_solids(shape)) != 1:
-        raise ValueError("La dépouille exige un seul solide fermé valide.")
+        raise ValueError(tr("La dépouille exige un seul solide fermé valide."))
     if not isinstance(neutral, WorkPlane) or not isinstance(direction, Vec3):
-        raise ValueError("Choisissez un plan neutre et une direction valides.")
+        raise ValueError(tr("Choisissez un plan neutre et une direction valides."))
     direction = direction.normalized()
     if abs(direction.dot(neutral.normal)) < 1e-8:
-        raise ValueError("La direction de dépouille ne doit pas être parallèle au plan neutre.")
+        raise ValueError(tr("La direction de dépouille ne doit pas être parallèle au plan neutre."))
     topology = topology or static_topology(shape)
     # DraftAngle can modify shared source TShapes even during a failed preview.
     shape, topology = isolated_input(shape, topology, trace)
     faces = tuple(resolve(shape, r.topology, topology) for r in parameters.faces)
     if any(face.IsSame(other) for i, face in enumerate(faces) for other in faces[:i]):
-        raise ValueError("Une face à dépouiller est sélectionnée plusieurs fois.")
+        raise ValueError(tr("Une face à dépouiller est sélectionnée plusieurs fois."))
     if any(BRepAdaptor_Surface(topods.Face(f)).GetType() not in {GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone} for f in faces):
-        raise ValueError("La dépouille accepte les faces planes, cylindriques ou coniques.")
+        raise ValueError(tr("La dépouille accepte les faces planes, cylindriques ou coniques."))
     plane = gp_Pln(gp_Pnt(*neutral.origin.tuple()), gp_Dir(*neutral.normal.tuple()))
     maker = BRepOffsetAPI_DraftAngle(shape)
     try:
@@ -38,15 +39,15 @@ def apply_draft(shape, parameters, neutral, direction, *, topology=None, trace=N
             maker.Add(topods.Face(face), gp_Dir(*direction.tuple()),
                       radians(-parameters.angle if parameters.reversed else parameters.angle), plane)
             if not maker.AddDone():
-                raise ValueError("Une face ne peut pas être inclinée autour du plan neutre.")
+                raise ValueError(tr("Une face ne peut pas être inclinée autour du plan neutre."))
         maker.Build()
         if not maker.IsDone():
-            raise ValueError("La reconstruction des faces, arêtes ou sommets a échoué.")
+            raise ValueError(tr("La reconstruction des faces, arêtes ou sommets a échoué."))
         result = maker.Shape()
         if len(checked_solids(result)) != 1:
-            raise ValueError("La dépouille ne conserve pas un solide unique.")
+            raise ValueError(tr("La dépouille ne conserve pas un solide unique."))
     except (ValueError, RuntimeError) as exc:
-        raise ValueError(f"Dépouille impossible : réduisez l’angle ou modifiez les faces et le plan neutre. {exc}") from exc
+        raise ValueError(tr('Dépouille impossible : réduisez l’angle ou modifiez les faces et le plan neutre. {0}', exc)) from exc
     if trace is not None:
         trace.modified_shape(maker, shape, result)
     return result

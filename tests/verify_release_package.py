@@ -27,7 +27,7 @@ for path in output.rglob('*'):
         unexpected.append(relative)
 for required in ('CADastrophe.exe', 'CADastrophe.ico', 'main.py', 'bootstrap.py', 'runtime/python.exe',
                  'runtime/pythonw.exe', 'runtime/Scripts/conda-unpack-script.py',
-                 'cadastrophe/app.py', 'plugins/modeling/plugin.json'):
+                 'cadastrophe/app.py', 'cadastrophe/translations/en.json', 'plugins/modeling/plugin.json'):
     if not (output/required).is_file():
         raise SystemExit('Fichier requis absent : '+required)
 if unexpected:

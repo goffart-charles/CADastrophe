@@ -1,4 +1,5 @@
 """Thin document adapter; domain parameters remain in the pure model."""
+from cadastrophe.plugin_api import tr
 from dataclasses import dataclass, field
 
 from cadastrophe.plugin_api import ObjectType, SceneObject
@@ -21,7 +22,7 @@ class SketchObject(SketchSourceObject):
     def __post_init__(self):
         super().__post_init__()
         if self.kind is not ObjectType.FEATURE or not isinstance(self.sketch, Sketch) or self.id != self.sketch.id:
-            raise ValueError("Une esquisse documentaire exige le même UUID et le type logique feature.")
+            raise ValueError(tr("Une esquisse documentaire exige le même UUID et le type logique feature."))
 
     @property
     def body_dependencies(self):

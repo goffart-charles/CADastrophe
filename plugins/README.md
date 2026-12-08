@@ -13,5 +13,12 @@ Les extensions locales contiennent chacune un `plugin.json` et leur module Pytho
 
 Les contrats publics sont exposés par [cadastrophe.plugin_api](../cadastrophe/plugin_api.py). Le plugin de validation reste dans [tests/fixtures/plugins/sample/](../tests/fixtures/plugins/sample/), hors découverte normale.
 
+Pour un texte d’interface intégré, utiliser `tr("Texte source")` au moment de
+l’affichage et ajouter la traduction anglaise à
+[`cadastrophe/translations/en.json`](../cadastrophe/translations/en.json).
+Pour une phrase dynamique, utiliser `tr("Distance : {0}", valeur)` afin de
+laisser la traduction déplacer le paramètre. Ne jamais traduire les clés de
+commande, les données du modèle, les références ou les noms saisis.
+
 Le [guide de création des plugins](docs/README.md) présente un exemple complet,
 le manifeste, l'API, les sessions interactives, la persistance, les tests et la distribution.

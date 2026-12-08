@@ -1,4 +1,5 @@
 """A focused selection collector, populated by picking instead of a dropdown."""
+from cadastrophe.plugin_api import tr
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QWidget, QHBoxLayout, QLineEdit, QToolButton
 
@@ -19,7 +20,7 @@ class SelectionField(QWidget):
         self.edit.activated.connect(self.activated.emit)
         self.clear_button = QToolButton()
         self.clear_button.setText("×")
-        self.clear_button.setToolTip("Effacer la sélection")
+        self.clear_button.setToolTip(tr("Effacer la sélection"))
         self.clear_button.clicked.connect(self.cleared.emit)
         layout.addWidget(self.edit)
         layout.addWidget(self.clear_button)

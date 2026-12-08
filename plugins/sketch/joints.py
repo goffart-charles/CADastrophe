@@ -1,4 +1,5 @@
 """Local joint dragging by initial coincidence, without persistent constraints."""
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 from math import atan2, hypot, tan
 
@@ -37,7 +38,7 @@ def _arc_endpoint(entity, part, point):
     first, last = (point, entity.point_at(1)) if part == "start" else (entity.point_at(0), point)
     dx, dy = last.u-first.u, last.v-first.v
     if hypot(dx, dy) <= 1e-10:
-        raise ValueError("Déplacement impossible : les extrémités de l’arc seraient confondues.")
+        raise ValueError(tr("Déplacement impossible : les extrémités de l’arc seraient confondues."))
     offset = .5/tan(entity.sweep/2)
     center = Vec2((first.u+last.u)/2-dy*offset, (first.v+last.v)/2+dx*offset)
     return replace(entity, center=center, radius=hypot(first.u-center.u, first.v-center.v),
@@ -58,7 +59,7 @@ def moved_joint(entities, handle, point, targets):
         if not parts:
             continue
         if len(parts) > 1:
-            raise ValueError("Jonction ambiguë : deux extrémités d’une même entité sont confondues.")
+            raise ValueError(tr("Jonction ambiguë : deux extrémités d’une même entité sont confondues."))
         if entity.id == key:
             changed = primary
         elif type(entity) is Arc:

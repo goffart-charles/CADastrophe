@@ -1,4 +1,5 @@
 """The optional second direction, shared by creation and feature editing."""
+from cadastrophe.plugin_api import tr
 from PySide6.QtWidgets import QCheckBox, QComboBox
 
 from cadastrophe.plugin_api import LengthSpinBox
@@ -6,7 +7,7 @@ from cadastrophe.plugin_api import LengthSpinBox
 
 class OppositeDirectionFields:
     def __init__(self, form, units, changed, *, cut=False, condition=None, depth=None):
-        self.enabled = QCheckBox("Ajouter la direction opposée")
+        self.enabled = QCheckBox(tr("Ajouter la direction opposée"))
         self.enabled.setObjectName("extrusionOppositeEnabled")
         self.enabled.setChecked(condition is not None)
         form.addRow(self.enabled)
@@ -14,14 +15,14 @@ class OppositeDirectionFields:
         if cut:
             self.condition = QComboBox()
             self.condition.setObjectName("extrusionOppositeCondition")
-            self.condition.addItem("Borgne", "blind")
-            self.condition.addItem("À travers tout", "through_all")
+            self.condition.addItem(tr("Borgne"), "blind")
+            self.condition.addItem(tr("À travers tout"), "through_all")
             self.condition.setCurrentIndex(self.condition.findData(condition or "blind"))
-            form.addRow("Fin côté opposé", self.condition)
+            form.addRow(tr("Fin côté opposé"), self.condition)
         value = depth if depth is not None else 5.
         self.depth = LengthSpinBox(units, 0., max(1e6, value), value)
         self.depth.setObjectName("extrusionOppositeDepth")
-        form.addRow("Profondeur opposée", self.depth)
+        form.addRow(tr("Profondeur opposée"), self.depth)
 
         def refresh():
             enabled = self.enabled.isChecked()

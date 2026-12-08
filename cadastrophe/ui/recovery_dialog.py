@@ -1,4 +1,5 @@
 """Review recovery copies without writing to their original project paths."""
+from cadastrophe.i18n import tr
 from .feedback import ErrorLabel, set_feedback
 from datetime import datetime
 
@@ -13,15 +14,15 @@ class RecoveryDialog(QDialog):
     def __init__(self, service, parent):
         super().__init__(parent)
         self.service = service
-        self.setWindowTitle("Récupération de documents")
+        self.setWindowTitle(tr("Récupération de documents"))
         self.resize(820, 420)
         layout = QVBoxLayout(self)
-        note = QLabel("Des copies ont été conservées après un arrêt anormal. Récupérer ouvre un document modifié à enregistrer sous un nom choisi. Les fichiers d’origine restent intacts.")
+        note = QLabel(tr("Des copies ont été conservées après un arrêt anormal. Récupérer ouvre un document modifié à enregistrer sous un nom choisi. Les fichiers d’origine restent intacts."))
         note.setWordWrap(True)
         layout.addWidget(note)
         self.list = QTreeWidget()
-        self.list.setHeaderLabels(["Document", "Date de la copie", "Fichier d’origine"])
-        self.list.setAccessibleName("Copies de récupération disponibles")
+        self.list.setHeaderLabels(["Document", tr("Date de la copie"), tr("Fichier d’origine")])
+        self.list.setAccessibleName(tr("Copies de récupération disponibles"))
         self.list.setRootIsDecorated(False)
         self.list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.list.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -34,10 +35,10 @@ class RecoveryDialog(QDialog):
         self.error.setWordWrap(True)
         layout.addWidget(self.error)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        self.buttons.button(QDialogButtonBox.StandardButton.Close).setText("Plus tard")
-        self.restore_button = self.buttons.addButton("Récupérer une copie", QDialogButtonBox.ButtonRole.ActionRole)
-        self.delete_button = self.buttons.addButton("Supprimer la copie", QDialogButtonBox.ButtonRole.ActionRole)
-        self.delete_button.setToolTip("Supprimer définitivement la copie de récupération sélectionnée")
+        self.buttons.button(QDialogButtonBox.StandardButton.Close).setText(tr("Plus tard"))
+        self.restore_button = self.buttons.addButton(tr("Récupérer une copie"), QDialogButtonBox.ButtonRole.ActionRole)
+        self.delete_button = self.buttons.addButton(tr("Supprimer la copie"), QDialogButtonBox.ButtonRole.ActionRole)
+        self.delete_button.setToolTip(tr("Supprimer définitivement la copie de récupération sélectionnée"))
         self.restore_button.clicked.connect(self.restore_selected)
         self.delete_button.clicked.connect(self.discard_selected)
         self.buttons.rejected.connect(self.reject)
@@ -56,7 +57,7 @@ class RecoveryDialog(QDialog):
         self.list.setCurrentItem(self.list.topLevelItem(0))
         self.update_buttons()
         if self.list.topLevelItemCount() == 0:
-            set_feedback(self.error, "Aucune copie de récupération disponible. Les sessions encore ouvertes sont exclues.", "info")
+            set_feedback(self.error, tr("Aucune copie de récupération disponible. Les sessions encore ouvertes sont exclues."), "info")
 
     def selected(self):
         row = self.list.currentItem()

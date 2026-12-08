@@ -1,4 +1,5 @@
 """Reserved edge fillet/chamfer tool, common preview, history and persistence."""
+from cadastrophe.plugin_api import tr
 from dataclasses import fields, replace
 from uuid import uuid4
 
@@ -55,14 +56,14 @@ class EdgeSession:
     def base_shape(self):
         body = self.document.objects.get(self.body_id)
         if body is None:
-            raise ValueError("Sélectionnez une ou plusieurs arêtes d’un même corps dans la vue 3D.")
+            raise ValueError(tr("Sélectionnez une ou plusieurs arêtes d’un même corps dans la vue 3D."))
         if self.feature is None:
             return self.base_state().shape
         index = body.features.index(self.feature.id)
         ref = BodyStateRef(body.id, body.features[index-1] if index else None)
         state = result_at(self.document, ref)
         if state.status is not ResultStatus.READY:
-            raise ValueError("L’état précédant cette fonction est indisponible.")
+            raise ValueError(tr("L’état précédant cette fonction est indisponible."))
         return state.shape
 
     def add_edge(self, body_id, edge):
@@ -72,13 +73,13 @@ class EdgeSession:
             obj = context_object(self.document, obj)
         if (obj is None or obj.kind is not ObjectType.BODY
                 or (obj.shape is None and (self.feature is None or body_id != self.body_id))):
-            raise ValueError("L’arête doit appartenir à un corps solide disponible.")
+            raise ValueError(tr("L’arête doit appartenir à un corps solide disponible."))
         if self.body_id is not None and body_id != self.body_id and self.references:
-            raise ValueError("Toutes les arêtes d’une fonction doivent appartenir au même corps.")
+            raise ValueError(tr("Toutes les arêtes d’une fonction doivent appartenir au même corps."))
         self.body_id = body_id
         base = self.base_shape()
         if not any(edge.IsSame(candidate) for candidate in edges_of(base)):
-            raise ValueError("Choisissez une arête de l’état source de cette fonction.")
+            raise ValueError(tr("Choisissez une arête de l’état source de cette fonction."))
         ref = edge_reference(base, edge)
         from cadastrophe.core.native_naming import capture
         if not self.topology_references and self.references:
@@ -120,45 +121,45 @@ class EdgeSession:
         params = self.feature.parameters if self.feature else None
         self.summary = QLabel()
         self.summary.setWordWrap(True)
-        form.addRow("Arêtes", self.summary)
-        self.clear_button = QPushButton("Effacer la sélection")
+        form.addRow(tr("Arêtes"), self.summary)
+        self.clear_button = QPushButton(tr("Effacer la sélection"))
         self.clear_button.clicked.connect(self.clear_selection)
         form.addRow(self.clear_button)
         self.mode = QComboBox()
         modes = (("Rayon constant", "symmetric"), ("Rayon variable (début/fin)", "variable")) if self.operation is Operation.FILLET else (
             ("Distance égale", "symmetric"), ("Deux distances", "two_distances"), ("Distance et angle", "distance_angle"))
         for label, value in modes:
-            self.mode.addItem(label, value)
+            self.mode.addItem(tr(label), value)
         if params:
             self.mode.setCurrentIndex(self.mode.findData(params.mode))
-        form.addRow("Méthode", self.mode)
+        form.addRow(tr("Méthode"), self.mode)
         self.size = LengthSpinBox(self.services.display_units, 1e-7, 1e6, params.size if params else 2.)
         self.size2 = LengthSpinBox(self.services.display_units, 1e-7, 1e6, params.size2 if params else 2.)
         self.size.setObjectName("edgeSize")
         self.size2.setObjectName("edgeSize2")
-        form.addRow("Rayon / Distance 1", self.size)
-        form.addRow("Rayon fin / Distance 2", self.size2)
+        form.addRow(tr("Rayon / Distance 1"), self.size)
+        form.addRow(tr("Rayon fin / Distance 2"), self.size2)
         from cadastrophe.plugin_api import EquationSpinBox
         self.angle = EquationSpinBox()
         self.angle.setRange(.01, 89.99)
         self.angle.setSuffix("°")
         self.angle.setValue(params.angle if params else 45.)
         form.addRow("Angle", self.angle)
-        self.tangent = QCheckBox("Propagation tangente")
+        self.tangent = QCheckBox(tr("Propagation tangente"))
         self.tangent.setChecked(params.tangent if params else True)
-        self.flip = QCheckBox("Inverser les côtés / le sens")
+        self.flip = QCheckBox(tr("Inverser les côtés / le sens"))
         self.flip.setChecked(params.flip if params else False)
         form.addRow(self.tangent)
         form.addRow(self.flip)
         layout.addLayout(form)
-        hint = QLabel("Cliquez sur les arêtes dans la vue pour les ajouter ou les retirer. Modifiez les paramètres, puis validez. Échap annule.")
+        hint = QLabel(tr("Cliquez sur les arêtes dans la vue pour les ajouter ou les retirer. Modifiez les paramètres, puis validez. Échap annule."))
         hint.setWordWrap(True)
         layout.addWidget(hint)
         layout.addStretch()
         def update():
             self.size2.setEnabled(self.mode.currentData() in ("two_distances", "variable"))
             self.angle.setEnabled(self.mode.currentData() == "distance_angle")
-            self.summary.setText(f"{len(self.references)} arête(s)" + (f" · {self.document.objects[self.body_id].name}" if self.body_id else ""))
+            self.summary.setText(tr('{0} arête(s)', len(self.references)) + (f" · {self.document.objects[self.body_id].name}" if self.body_id else ""))
             self._key = None
             changed()
         self._update = update
@@ -235,7 +236,7 @@ class EdgeSession:
         if self._pick_error:
             raise ValueError(self._pick_error)
         if self.services.active_document is not self.document or dict(self.document.objects) != self.snapshot:
-            raise ValueError("Le document source a changé.")
+            raise ValueError(tr("Le document source a changé."))
         base, params = self.base_shape(), self.parameters()
         if params != self._key:
             self._shape, self._base_faces = apply_edges(base, self.operation, params, with_base_faces=True,
@@ -275,7 +276,7 @@ class EdgeSession:
 
     def commit(self, document, preview):
         if document is not self.document or dict(document.objects) != self.snapshot:
-            raise ValueError("Le document source a changé.")
+            raise ValueError(tr("Le document source a changé."))
         body, params = document.objects[self.body_id], self.parameters()
         if self.feature:
             candidate = replace(self.feature, parameters=params)

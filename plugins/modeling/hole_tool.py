@@ -1,4 +1,5 @@
 """Guided holes use the common detached recipe and publication lifecycle."""
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 
 from PySide6.QtWidgets import QWidget, QFormLayout, QComboBox, QCheckBox, QListWidget, QListWidgetItem, QLabel
@@ -19,7 +20,7 @@ class HoleSession(RecipePreview):
     def __init__(self, services, extrusions, profiles, feature=None):
         self.initialize(services, extrusions, feature)
         self.profiles = profiles
-        self.title = "Modifier " + feature.name if feature else "Perçage guidé"
+        self.title = tr("Modifier {0}", feature.name) if feature else "Perçage guidé"
 
     def create_editor(self, parent, changed):
         self.changed = changed
@@ -32,9 +33,9 @@ class HoleSession(RecipePreview):
         self.source, self.body = QComboBox(), QComboBox()
         self.source.setObjectName("holeSketch")
         self.body.setObjectName("holeTarget")
-        self.sketch_pick = SelectionField("Cliquer une esquisse de points dans la vue 3D")
+        self.sketch_pick = SelectionField(tr("Cliquer une esquisse de points dans la vue 3D"))
         self.sketch_pick.setObjectName("holeSketchSelection")
-        self.body_pick = SelectionField("Cliquer le corps à percer dans la vue 3D")
+        self.body_pick = SelectionField(tr("Cliquer le corps à percer dans la vue 3D"))
         self.body_pick.setObjectName("holeBodySelection")
         self.body_pick.setEnabled(not self.feature)
         self.pick_target = "sketch"
@@ -42,8 +43,8 @@ class HoleSession(RecipePreview):
         self.body_pick.activated.connect(lambda: self.activate_pick("body"))
         self.sketch_pick.cleared.connect(lambda: self.source.setCurrentIndex(0))
         self.body_pick.cleared.connect(lambda: self.body.setCurrentIndex(0))
-        self.source.addItem("Choisir une esquisse de points…", None)
-        self.body.addItem("Choisir le corps à percer…", None)
+        self.source.addItem(tr("Choisir une esquisse de points…"), None)
+        self.body.addItem(tr("Choisir le corps à percer…"), None)
         for obj in self.document.objects.values():
             if isinstance(obj, SketchSourceObject):
                 self.source.addItem(obj.name, obj.id)
@@ -55,9 +56,9 @@ class HoleSession(RecipePreview):
         if self.feature:
             self.body.setCurrentIndex(self.body.findData(self.feature.body_id))
             self.body.setEnabled(False)
-        form.addRow("Esquisse de positionnement", self.sketch_pick)
-        form.addRow("Ou choisir dans la liste", self.source)
-        self.all_points = QCheckBox("Tous les points, y compris ceux des motifs")
+        form.addRow(tr("Esquisse de positionnement"), self.sketch_pick)
+        form.addRow(tr("Ou choisir dans la liste"), self.source)
+        self.all_points = QCheckBox(tr("Tous les points, y compris ceux des motifs"))
         self.all_points.setChecked(not p.positions)
         form.addRow(self.all_points)
         self.positions = QListWidget()
@@ -67,45 +68,45 @@ class HoleSession(RecipePreview):
         self.catalog_family, self.catalog_size = QComboBox(), QComboBox()
         self.catalog_family.setObjectName("holeCatalogFamily")
         self.catalog_size.setObjectName("holeCatalogSize")
-        self.catalog_family.addItem("Dimensions personnalisées", None)
+        self.catalog_family.addItem(tr("Dimensions personnalisées"), None)
         for key, label in FAMILIES:
-            self.catalog_family.addItem(label, key)
+            self.catalog_family.addItem(tr(label), key)
         form.addRow("Usage", self.catalog_family)
-        form.addRow("Taille", self.catalog_size)
+        form.addRow(tr("Taille"), self.catalog_size)
         self.catalog_info = QLabel()
         self.catalog_info.setWordWrap(True)
         form.addRow(self.catalog_info)
         self.form = QComboBox()
         for label, value in (("Simple", "simple"), ("Lamé", "counterbore"), ("Fraisé", "countersink")):
-            self.form.addItem(label, value)
+            self.form.addItem(tr(label), value)
         self.form.setCurrentIndex(self.form.findData(p.form))
         self.condition = QComboBox()
-        self.condition.addItem("Borgne", "blind")
-        self.condition.addItem("À travers tout", "through_all")
+        self.condition.addItem(tr("Borgne"), "blind")
+        self.condition.addItem(tr("À travers tout"), "through_all")
         self.condition.setCurrentIndex(self.condition.findData(p.end_condition))
-        self.reverse = QCheckBox("Inverser la direction")
+        self.reverse = QCheckBox(tr("Inverser la direction"))
         self.reverse.setChecked(p.reversed)
-        form.addRow("Forme", self.form)
-        form.addRow("Condition de fin", self.condition)
+        form.addRow(tr("Forme"), self.form)
+        form.addRow(tr("Condition de fin"), self.condition)
         self.fields = {}
         for key, label in (("diameter", "Diamètre"), ("depth", "Profondeur"),
                            ("head_diameter", "Diamètre d’entrée"), ("head_depth", "Profondeur du lamage")):
             field = LengthSpinBox(self.services.display_units, .000001, 1e6, getattr(p, key))
             field.setObjectName("hole_" + key)
             self.fields[key] = field
-            form.addRow(label, field)
+            form.addRow(tr(label), field)
         angle = EquationSpinBox()
         angle.setRange(.001, 179.999)
         angle.setDecimals(4)
         angle.setSuffix("°")
         angle.setValue(p.angle)
         self.fields["angle"] = angle
-        form.addRow("Angle de fraisure", angle)
+        form.addRow(tr("Angle de fraisure"), angle)
         form.addRow(self.reverse)
-        form.addRow("Corps cible", self.body_pick)
-        form.addRow("Ou choisir dans la liste", self.body)
-        hint = QLabel("Créez d’abord une esquisse sur un plan ou une face plane avec l’outil Esquisse, "
-                      "puis placez ses points et leurs motifs. Sélectionnez ici cette esquisse et le corps à percer.")
+        form.addRow(tr("Corps cible"), self.body_pick)
+        form.addRow(tr("Ou choisir dans la liste"), self.body)
+        hint = QLabel(tr("Créez d’abord une esquisse sur un plan ou une face plane avec l’outil Esquisse, "
+                      "puis placez ses points et leurs motifs. Sélectionnez ici cette esquisse et le corps à percer."))
         hint.setWordWrap(True)
         form.addRow(hint)
         self.source.currentIndexChanged.connect(self.refresh_points)
@@ -246,13 +247,13 @@ class HoleSession(RecipePreview):
                     self.source.setCurrentIndex(self.source.findData(key))
                     self.changed()
                     return True
-                raise ValueError("Cliquez une esquisse visible ou choisissez-la dans la liste.")
+                raise ValueError(tr("Cliquez une esquisse visible ou choisissez-la dans la liste."))
             item = self.surface.pick_face(x, y)
             if item is not None:
                 self.body.setCurrentIndex(self.body.findData(item.object_id))
                 self.changed()
                 return True
-            raise ValueError("Cliquez un corps solide ou choisissez-le dans la liste.")
+            raise ValueError(tr("Cliquez un corps solide ou choisissez-le dans la liste."))
         except (ValueError, RuntimeError) as error:
             self._pick_error = str(error)
             self.changed()
@@ -314,7 +315,7 @@ class HoleSession(RecipePreview):
     def refresh_catalog_info(self):
         choice = self.catalog_choice
         if choice is None:
-            self.catalog_info.setText("Dimensions libres.")
+            self.catalog_info.setText(tr("Dimensions libres."))
             return
         values = {key: field.value() if key == "angle" else field.internal_value for key, field in self.fields.items()}
         matching = self.form.currentData() == hole_form(choice) and all(abs(values[k] - v) < 1e-9 for k, v in choice.dimensions)
@@ -329,7 +330,7 @@ class HoleSession(RecipePreview):
         sketch = self.document.objects.get(self.source.currentData())
         target = self.document.objects.get(self.body.currentData())
         if sketch is None or target is None:
-            raise ValueError("Choisissez une esquisse de positionnement et un corps cible.")
+            raise ValueError(tr("Choisissez une esquisse de positionnement et un corps cible."))
         values = {}
         initial = self.feature.parameters if self.feature else HoleParameters()
         for key, field in self.fields.items():
@@ -344,7 +345,7 @@ class HoleSession(RecipePreview):
                 entity_id=self.positions.item(i).data(Qt.ItemDataRole.UserRole), part="position")
                 for i in range(self.positions.count()) if self.positions.item(i).checkState() == Qt.CheckState.Checked)
             if not positions:
-                raise ValueError("Choisissez au moins un point de positionnement.")
+                raise ValueError(tr("Choisissez au moins un point de positionnement."))
         parameters = replace(initial, **values, form=self.form.currentData(), end_condition=self.condition.currentData(),
                              reversed=self.reverse.isChecked(), positions=positions, catalog=self.catalog_choice)
         self.refresh_catalog_info()

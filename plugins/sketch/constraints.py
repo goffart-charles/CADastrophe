@@ -1,4 +1,5 @@
 """Persistent, immutable geometric constraints; no GUI or native geometry."""
+from cadastrophe.plugin_api import tr
 from dataclasses import dataclass, field
 from math import pi
 
@@ -62,7 +63,7 @@ def reject_new_duplicates(previous, current):
         seen.setdefault(key, []).append(c)
     for key, group in seen.items():
         if len(group) > 1 and any(old.get(c.id) != key for c in group):
-            raise ValueError("Échec : cette contrainte existe déjà. Modifiez la relation existante.")
+            raise ValueError(tr("Échec : cette contrainte existe déjà. Modifiez la relation existante."))
 
 
 @dataclass(frozen=True)
@@ -73,7 +74,7 @@ class Reference:
     def __post_init__(self):
         valid_id(self.entity_id)
         if self.part not in ("entity", "position", "start", "end", "center"):
-            raise ValueError("Référence de point inconnue.")
+            raise ValueError(tr("Référence de point inconnue."))
 
 
 @dataclass(frozen=True)
@@ -88,32 +89,32 @@ class Constraint:
     def __post_init__(self):
         valid_id(self.id)
         if self.label_position is not None and type(self.label_position) is not Vec2:
-            raise ValueError("Position de cote invalide.")
+            raise ValueError(tr("Position de cote invalide."))
         if type(self.kind) is not str or self.kind not in LABELS:
-            raise ValueError("Type de contrainte inconnu.")
+            raise ValueError(tr("Type de contrainte inconnu."))
         if type(self.driven) is not bool or self.driven and self.kind not in DIMENSIONS:
-            raise ValueError("Seule une cotation peut être une mesure de référence.")
+            raise ValueError(tr("Seule une cotation peut être une mesure de référence."))
         refs = tuple(self.refs)
         if len(refs) != (2 if self.kind in PAIR_KINDS else 1) or any(type(r) is not Reference for r in refs):
-            raise ValueError("Références de contrainte invalides.")
+            raise ValueError(tr("Références de contrainte invalides."))
         if len(set(refs)) != len(refs):
-            raise ValueError("Une contrainte ne peut pas référencer deux fois le même élément.")
+            raise ValueError(tr("Une contrainte ne peut pas référencer deux fois le même élément."))
         object.__setattr__(self, "refs", refs)
         if self.kind in DIMENSIONS:
             finite(self.value)
             if self.value <= 0:
-                raise ValueError("La cote doit être strictement positive.")
+                raise ValueError(tr("La cote doit être strictement positive."))
             if self.kind == "angle" and self.value >= pi:
-                raise ValueError("L’angle doit être compris strictement entre 0° et 180°.")
+                raise ValueError(tr("L’angle doit être compris strictement entre 0° et 180°."))
         elif self.kind == "fixed":
             if type(self.value) is not Vec2:
-                raise ValueError("Une position de fixation est requise.")
+                raise ValueError(tr("Une position de fixation est requise."))
         elif self.kind == "polygon_side":
             finite(self.value)
             if not 0 < self.value < 2*pi:
-                raise ValueError("Rotation de côté de polygone invalide.")
+                raise ValueError(tr("Rotation de côté de polygone invalide."))
         elif self.value is not None:
-            raise ValueError("Cette relation ne possède pas de valeur.")
+            raise ValueError(tr("Cette relation ne possède pas de valeur."))
 
 
 def point(entity, part):
@@ -128,7 +129,7 @@ def point(entity, part):
             return entity.center
         if type(entity) is Arc and part in ("start", "end"):
             return entity.point_at(0 if part == "start" else 1)
-    raise ValueError("La référence ne désigne pas un point de cette entité.")
+    raise ValueError(tr("La référence ne désigne pas un point de cette entité."))
 
 
 def validate(sketch):
@@ -137,26 +138,26 @@ def validate(sketch):
     by_id[sketch.id] = sketch.origin
     for constraint in sketch.constraints:
         if type(constraint) is not Constraint or constraint.id in ids:
-            raise ValueError("Contrainte invalide ou identifiant dupliqué.")
+            raise ValueError(tr("Contrainte invalide ou identifiant dupliqué."))
         ids.add(constraint.id)
         for index, ref in enumerate(constraint.refs):
             entity = by_id.get(ref.entity_id)
             if entity is None:
-                raise ValueError("Référence de cotation absente de l’esquisse : une occurrence référencée a peut-être été supprimée par la réduction du motif.")
+                raise ValueError(tr("Référence de cotation absente de l’esquisse : une occurrence référencée a peut-être été supprimée par la réduction du motif."))
             if ref.entity_id in sketch._generated_ids and not constraint.driven:
-                raise ValueError("Une occurrence de motif accepte uniquement une cote de mesure ; les contraintes pilotantes sont refusées. Modifiez la source ou dissociez le motif.")
+                raise ValueError(tr("Une occurrence de motif accepte uniquement une cote de mesure ; les contraintes pilotantes sont refusées. Modifiez la source ou dissociez le motif."))
             if constraint.kind == "angle":
                 if type(entity) is not Segment or ref.part not in {"entity", "start", "end"}:
-                    raise ValueError("Un angle exige deux directions de segments.")
+                    raise ValueError(tr("Un angle exige deux directions de segments."))
             elif constraint.kind in POINT_KINDS or (constraint.kind in {"point_on_line", "line_distance"} and index == 0):
                 point(entity, ref.part)
             elif ref.part != "entity":
-                raise ValueError("Cette contrainte porte sur une entité entière.")
+                raise ValueError(tr("Cette contrainte porte sur une entité entière."))
             elif constraint.kind in {"radius", "diameter"}:
                 if not isinstance(entity, Circle):
-                    raise ValueError("Cette cote exige un cercle ou un arc.")
+                    raise ValueError(tr("Cette cote exige un cercle ou un arc."))
             elif type(entity) is not Segment:
-                raise ValueError("Cette relation exige un segment.")
+                raise ValueError(tr("Cette relation exige un segment."))
 
 
 def encode(constraint):
@@ -172,7 +173,7 @@ def decode(data):
     from .entity_codec import _fields, _vec2
     _fields(data, "id kind value refs label_position" + (" driven" if "driven" in data else ""))
     if type(data["refs"]) is not list or len(data["refs"]) not in (1, 2):
-        raise ValueError("Liste de références invalide.")
+        raise ValueError(tr("Liste de références invalide."))
     refs = []
     for ref in data["refs"]:
         _fields(ref, "entity_id part")

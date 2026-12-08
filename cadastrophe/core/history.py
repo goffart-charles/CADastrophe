@@ -1,4 +1,5 @@
 """Guarded per-document undo, including atomic groups with rollback on failure."""
+from cadastrophe.i18n import tr
 from contextlib import contextmanager
 
 from PySide6.QtCore import QObject, Signal
@@ -91,25 +92,25 @@ class DocumentHistory(QObject):
             command = self._stack.command(index)
             provider = getattr(command, "retained_objects", None)
             if not callable(provider):
-                raise RuntimeError("Une commande personnalisée ne déclare pas ses objets retenus.")
+                raise RuntimeError(tr("Une commande personnalisée ne déclare pas ses objets retenus."))
             objects.extend(provider())
         return tuple(objects)
 
     def _check_idle(self, *, allow_transaction=False):
         if self._reservation is not None or self._busy or (self._transaction is not None and not allow_transaction):
-            raise HistoryBusyError("Une opération documentaire est déjà en cours.")
+            raise HistoryBusyError(tr("Une opération documentaire est déjà en cours."))
 
     def reserve(self, owner):
         """Lock mutations without touching the stack, its clean marker or redo."""
         self._check_idle()
         if owner is None:
-            raise ValueError("Une réservation doit avoir un propriétaire.")
+            raise ValueError(tr("Une réservation doit avoir un propriétaire."))
         self._reservation = owner
         self.changed.emit()
 
     def release(self, owner):
         if self._reservation is not owner or owner is None:
-            raise HistoryBusyError("Réservation documentaire différente.")
+            raise HistoryBusyError(tr("Réservation documentaire différente."))
         self._reservation = None
         self.changed.emit()
 
@@ -117,7 +118,7 @@ class DocumentHistory(QObject):
     def commit_reserved(self, owner, title):
         """Convert a reservation into an atomic transaction, without an idle signal."""
         if self._reservation is not owner or owner is None:
-            raise HistoryBusyError("Réservation documentaire différente.")
+            raise HistoryBusyError(tr("Réservation documentaire différente."))
         self._reservation = None
         try:
             with self.transaction(title):

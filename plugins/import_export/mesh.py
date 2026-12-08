@@ -1,4 +1,5 @@
 """OCCT tessellation of detached solids; all coordinates remain in millimetres."""
+from cadastrophe.plugin_api import tr
 from dataclasses import dataclass
 from math import isfinite, sqrt, radians
 
@@ -28,7 +29,7 @@ class MeshOptions:
             return QUALITY[self.quality]
         if (self.quality != "custom" or not isfinite(self.deflection) or not isfinite(self.angle)
                 or not 1e-6 <= self.deflection <= 1e4 or not .1 <= self.angle <= 90):
-            raise ValueError("Qualité invalide : déviation de 0,000001 à 10 000 mm et angle de 0,1 à 90°.")
+            raise ValueError(tr("Qualité invalide : déviation de 0,000001 à 10 000 mm et angle de 0,1 à 90°."))
         return self.deflection, self.angle
 
 
@@ -44,7 +45,7 @@ def normal(a, b, c):
     cross = (u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0])
     length = sqrt(sum(x*x for x in cross))
     if not isfinite(length) or length == 0:
-        raise ValueError("Le maillage contient un triangle dégénéré.")
+        raise ValueError(tr("Le maillage contient un triangle dégénéré."))
     return tuple(x/length for x in cross)
 
 
@@ -66,7 +67,7 @@ class Mesh:
                 count,balance = edges.get(key,(0,0))
                 edges[key] = count+1,balance+(1 if a<b else -1)
         if any(count != 2 or balance != 0 for count,balance in edges.values()):
-            raise ValueError("Maillage non fermé ou non manifold ; export refusé. Essayez une autre qualité ou corrigez le corps.")
+            raise ValueError(tr("Maillage non fermé ou non manifold ; export refusé. Essayez une autre qualité ou corrigez le corps."))
 
 
 def triangulate(shape, options=MeshOptions()):
@@ -77,14 +78,14 @@ def triangulate(shape, options=MeshOptions()):
     breptools.Clean(detached)
     mesher = BRepMesh_IncrementalMesh(detached, linear, False, radians(angular), False)
     if not mesher.IsDone():
-        raise ValueError("Le maillage a échoué. Essayez une qualité moins élevée.")
+        raise ValueError(tr("Le maillage a échoué. Essayez une qualité moins élevée."))
     vertices, triangles, indices = [], [], {}
     # Mesh shared edges have identical samples; quantization only absorbs their
     # floating point evaluation noise. It never changes exported coordinates.
     def vertex(point):
         coords = tuple(point.Coord())
         if not all(isfinite(v) for v in coords):
-            raise ValueError("Coordonnées non finies dans le maillage.")
+            raise ValueError(tr("Coordonnées non finies dans le maillage."))
         key = tuple(round(v,9) for v in coords)
         if key not in indices:
             indices[key] = len(vertices)
@@ -102,9 +103,9 @@ def triangulate(shape, options=MeshOptions()):
         face, location = topods.Face(raw), TopLoc_Location()
         triangulation = BRep_Tool.Triangulation(face, location)
         if triangulation is None or not triangulation.NbTriangles():
-            raise ValueError("Une face n’a pas pu être triangulée ; export incomplet refusé.")
+            raise ValueError(tr("Une face n’a pas pu être triangulée ; export incomplet refusé."))
         if len(triangles)+triangulation.NbTriangles() > MAX_TRIANGLES:
-            raise ValueError("Le maillage dépasse 2 millions de triangles ; réduisez la qualité.")
+            raise ValueError(tr("Le maillage dépasse 2 millions de triangles ; réduisez la qualité."))
         transform = location.Transformation()
         nodes = [vertex(triangulation.Node(i).Transformed(transform)) for i in range(1,triangulation.NbNodes()+1)]
         for i in range(1,triangulation.NbTriangles()+1):
@@ -119,7 +120,7 @@ def triangulate(shape, options=MeshOptions()):
             normal(vertices[a],vertices[b],vertices[c])
             triangles.append((a,b,c))
     if not triangles:
-        raise ValueError("Le corps ne contient aucune face exportable.")
+        raise ValueError(tr("Le corps ne contient aucune face exportable."))
     mesh = Mesh(tuple(vertices),tuple(triangles))
     mesh.validate_closed()
     return mesh

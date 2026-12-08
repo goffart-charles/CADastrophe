@@ -1,4 +1,5 @@
 """Sketch text, reshape and copy tools in the host's existing edit session."""
+from cadastrophe.plugin_api import tr
 from cadastrophe.plugin_api import ErrorLabel, set_feedback
 from dataclasses import replace
 from math import radians
@@ -48,24 +49,24 @@ class ReshapePanel(QGroupBox):
         self.preview.set_state(interactive=True)
         layout, form = QVBoxLayout(self), QFormLayout()
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
-        self.collector = QPushButton("Choisir les entités dans la vue")
+        self.collector = QPushButton(tr("Choisir les entités dans la vue"))
         self.collector.clicked.connect(self.collect_entities)
         if mode != "text":
             form.addRow(self.collector)
-            clear = QPushButton("Effacer la sélection")
+            clear = QPushButton(tr("Effacer la sélection"))
             clear.clicked.connect(lambda: session.interaction.set_selected(()))
             form.addRow(clear)
         self.text = self.font = None
         if mode == "text":
             self.text, self.font = QLineEdit("CAD"), QFontComboBox()
             self.text.setMaxLength(100)
-            form.addRow("Texte", self.text)
-            form.addRow("Police", self.font)
+            form.addRow(tr("Texte"), self.text)
+            form.addRow(tr("Police"), self.font)
             self.height = self.length(form, "Hauteur des contours", 10., positive=True)
         if mode in ("text", "circular_pattern", "mirror"):
             self.u = self.length(form, "U" if mode == "text" else "Centre / origine U", 0.)
             self.v = self.length(form, "V" if mode == "text" else "Centre / origine V", 0.)
-            locate = QPushButton("Placer dans la vue" if mode == "text" else "Choisir le centre / l’origine")
+            locate = QPushButton(tr("Placer dans la vue") if mode == "text" else tr("Choisir le centre / l’origine"))
             locate.clicked.connect(lambda: self.set_pick_mode("position"))
             form.addRow(locate)
         if mode in ("text", "circular_pattern"):
@@ -74,33 +75,33 @@ class ReshapePanel(QGroupBox):
             self.angle.setDecimals(3)
             self.angle.setSuffix("°")
             self.angle.setValue(360. if mode == "circular_pattern" else 0.)
-            form.addRow("Angle total" if mode == "circular_pattern" else "Rotation", self.angle)
+            form.addRow(tr("Angle total") if mode == "circular_pattern" else "Rotation", self.angle)
             self.fields.append(self.angle)
         if mode in ("linear_pattern", "circular_pattern"):
             self.count = EquationIntSpinBox()
             self.count.setRange(2, 200)
             self.count.setValue(3)
-            form.addRow("Occurrences, source comprise", self.count)
+            form.addRow(tr("Occurrences, source comprise"), self.count)
             self.count.valueChanged.connect(self.changed)
         if mode == "linear_pattern":
             self.du = self.length(form, "Pas U", 20.)
             self.dv = self.length(form, "Pas V", 0.)
         if mode == "offset":
             self.distance = self.length(form, "Distance signée", 3.)
-            reverse = QPushButton("Inverser le côté")
+            reverse = QPushButton(tr("Inverser le côté"))
             reverse.clicked.connect(self.reverse_offset)
             form.addRow(reverse)
         if mode == "mirror":
             self.axis = QComboBox()
             self.axis.addItems(("Axe V", "Axe U", "Direction personnalisée"))
-            form.addRow("Axe passant par l’origine choisie", self.axis)
+            form.addRow(tr("Axe passant par l’origine choisie"), self.axis)
             self.du = self.length(form, "Direction U", 0.)
             self.dv = self.length(form, "Direction V", 10.)
-            axis = QPushButton("Prendre un segment comme axe")
+            axis = QPushButton(tr("Prendre un segment comme axe"))
             axis.clicked.connect(lambda: self.set_pick_mode("axis"))
             form.addRow(axis)
             self.axis.currentIndexChanged.connect(self.changed)
-        self.remove_relations = QCheckBox("Supprimer les cotes et relations de l’entité rognée")
+        self.remove_relations = QCheckBox(tr("Supprimer les cotes et relations de l’entité rognée"))
         if mode == "trim":
             form.addRow(self.remove_relations)
             self.remove_relations.toggled.connect(self.changed)
@@ -120,8 +121,8 @@ class ReshapePanel(QGroupBox):
         self.error.setWordWrap(True)
         layout.addWidget(self.error)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Appliquer")
-        self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Fermer")
+        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText(tr("Appliquer"))
+        self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(tr("Fermer"))
         self.buttons.accepted.connect(self.commit)
         self.buttons.rejected.connect(session.close_corner)
         layout.addWidget(self.buttons)
@@ -165,7 +166,7 @@ class ReshapePanel(QGroupBox):
 
     def number(self, field):
         if not field.hasAcceptableInput():
-            raise ValueError("Paramètre invalide.")
+            raise ValueError(tr("Paramètre invalide."))
         displayed = field.valueFromText(field.text())
         if isinstance(field, LengthSpinBox):
             return field.internal_value if displayed == field.value() else field.units.to_internal(displayed)
@@ -173,18 +174,18 @@ class ReshapePanel(QGroupBox):
 
     def set_pick_mode(self, mode):
         self._pick_mode = mode
-        set_feedback(self.error, "Cliquer un segment pour définir l’axe." if mode == "axis" else "Cliquer un point dans la vue.", "info")
+        set_feedback(self.error, tr("Cliquer un segment pour définir l’axe.") if mode == "axis" else tr("Cliquer un point dans la vue."), "info")
         self.session.surface.focus()
 
     def collect_entities(self):
         self.set_pick_mode("entities")
-        set_feedback(self.error, "Cliquer les entités sources ; un second clic les retire.", "info")
+        set_feedback(self.error, tr("Cliquer les entités sources ; un second clic les retire."), "info")
 
     def candidate(self):
         from .commands import _current
         for field in self.fields:
             if not field.hasAcceptableInput():
-                raise ValueError("Paramètre invalide.")
+                raise ValueError(tr("Paramètre invalide."))
         obj = _current(self.session.document, self.session.object_id)
         sketch, mode = obj.sketch, self.mode
         selected = self.session.interaction.selected
@@ -193,11 +194,11 @@ class ReshapePanel(QGroupBox):
             curves = text_entities(self.text.text(), self.font.currentFont().family(), self.number(self.height),
                                    Vec2(self.number(self.u), self.number(self.v)), radians(self.number(self.angle)))
             if len(sketch.entities)+len(curves) > 512:
-                raise ValueError("L’opération dépasserait 512 entités.")
+                raise ValueError(tr("L’opération dépasserait 512 entités."))
             candidate = replace(sketch, entities=(*sketch.entities, *curves))
         elif mode == "trim":
             if self.trim_target is None:
-                raise ValueError("Cliquez le tronçon à retirer dans la vue.")
+                raise ValueError(tr("Cliquez le tronçon à retirer dans la vue."))
             candidate = reshape.trimmed(sketch, self.trim_target, self.trim_position, remove_relations=self.remove_relations.isChecked())
         elif mode == "offset":
             candidate = reshape.offset(sketch, selected, self.number(self.distance))
@@ -233,12 +234,12 @@ class ReshapePanel(QGroupBox):
         if self.editing_id is None:
             patterns += (pattern,)
         elif not any(p.id == self.editing_id for p in sketch.patterns):
-            raise ValueError("Le motif a été supprimé pendant son édition.")
+            raise ValueError(tr("Le motif a été supprimé pendant son édition."))
         return replace(sketch, patterns=patterns)
 
     def refresh(self):
         selected = self.session.interaction.selected
-        self.collector.setText(f"{len(selected)} entité(s) sélectionnée(s)")
+        self.collector.setText(tr('{0} entité(s) sélectionnée(s)', len(selected)))
         if self.mode == "mirror":
             self.du.setEnabled(self.axis.currentIndex() == 2)
             self.dv.setEnabled(self.axis.currentIndex() == 2)
@@ -261,9 +262,9 @@ class ReshapePanel(QGroupBox):
                 self.session.surface.presentation.set_state(hidden_ids=hidden)
             self.preview.update(replace(original, sketch=candidate.independent(shown)), editing=True)
             self._candidate = (original, candidate)
-            set_feedback(self.error, "Aperçu prêt. Entrée : appliquer · Échap : fermer.", "info")
+            set_feedback(self.error, tr("Aperçu prêt. Entrée : appliquer · Échap : fermer."), "info")
         except Exception as exc:
-            self.error.setText(str(exc) if isinstance(exc, ValueError) else "Impossible de construire cet aperçu avec ces paramètres.")
+            self.error.setText(str(exc) if isinstance(exc, ValueError) else tr("Impossible de construire cet aperçu avec ces paramètres."))
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(self._candidate is not None)
 
     def pick(self, x, y):
@@ -280,12 +281,12 @@ class ReshapePanel(QGroupBox):
         key = session.surface.presentation.key(detected) or self.preview.key(detected)
         sketch = session.document.objects[session.object_id].sketch
         if key not in {e.id for e in sketch.entities}:
-            self.error.setText("Cliquez une entité de cette esquisse.")
+            self.error.setText(tr("Cliquez une entité de cette esquisse."))
             return
         if self._pick_mode == "axis":
             entity = sketch.entity(key)
             if type(entity) is not Segment:
-                self.error.setText("L’axe doit être un segment.")
+                self.error.setText(tr("L’axe doit être un segment."))
                 return
             self.u.set_internal_value(entity.start.u)
             self.v.set_internal_value(entity.start.v)
@@ -315,7 +316,7 @@ class ReshapePanel(QGroupBox):
             self.session.close_corner()
             self.session.interaction.set_selected(())
         except Exception as exc:
-            self.error.setText(str(exc) if isinstance(exc, ValueError) else "L’opération n’a pas pu être appliquée.")
+            self.error.setText(str(exc) if isinstance(exc, ValueError) else tr("L’opération n’a pas pu être appliquée."))
 
     def dispose(self):
         self.preview.clear()

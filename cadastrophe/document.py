@@ -3,6 +3,7 @@
 Objects are immutable snapshots. Mutations go through Document so every view
 receives the same change. Shape payloads remain real B-Reps, not display objects.
 """
+from cadastrophe.i18n import tr
 from dataclasses import dataclass, field, fields, replace
 from enum import Enum
 from math import isfinite
@@ -55,21 +56,21 @@ class SceneObject:
         kind = inferred if self.kind is None else ObjectType(self.kind)
         if kind is ObjectType.FEATURE:
             if self.plane is not None or self.shape is not None:
-                raise ValueError("Un objet logique ne doit pas posséder de B-Rep ni être un plan de référence.")
+                raise ValueError(tr("Un objet logique ne doit pas posséder de B-Rep ni être un plan de référence."))
         elif kind is not inferred:
             raise ValueError("Object type and reference plane disagree")
         if self.revision < 0:
             raise ValueError("Shape revision cannot be negative")
         object.__setattr__(self, "kind", kind)
         if self.material is not None and (kind is not ObjectType.BODY or type(self.material) is not Material):
-            raise ValueError('Un matériau physique peut être affecté uniquement à un corps solide.')
+            raise ValueError(tr('Un matériau physique peut être affecté uniquement à un corps solide.'))
         value = (0.82 if self.plane is not None else 0.) if self.transparency is None else self.transparency
         if type(value) not in (int, float) or not isfinite(value) or not 0 <= value <= 1:
-            raise ValueError("La transparence doit être un nombre fini entre 0 et 1.")
+            raise ValueError(tr("La transparence doit être un nombre fini entre 0 et 1."))
         object.__setattr__(self, "transparency", float(value))
         from .core.expressions import Expression
         if type(self.expressions) is not tuple or any(not isinstance(e, Expression) for e in self.expressions):
-            raise ValueError("Équations de fonction invalides.")
+            raise ValueError(tr("Équations de fonction invalides."))
 
 
 @dataclass(frozen=True)
@@ -108,7 +109,7 @@ class Document(QObject):
 
     def set_parameter_scope(self, scope):
         if scope not in ("active", "common"):
-            raise ValueError("Portée attendue : configuration active ou valeurs communes.")
+            raise ValueError(tr("Portée attendue : configuration active ou valeurs communes."))
         if scope != self._parameter_scope:
             self._parameter_scope = scope
             self.parameter_scope_changed.emit(scope)
@@ -249,30 +250,30 @@ class Document(QObject):
         from .core.variable_files import VariableSource
         linked_source = self.variable_source if variable_source is ... else variable_source
         if linked_source is not None and type(linked_source) is not VariableSource:
-            raise ValueError('Lien vers le fichier de variables invalide.')
+            raise ValueError(tr('Lien vers le fichier de variables invalide.'))
         objects, remove = tuple(objects), set(remove)
         if len({obj.id for obj in objects}) != len(objects):
-            raise ValueError("Identifiants dupliqués dans la construction.")
+            raise ValueError(tr("Identifiants dupliqués dans la construction."))
         if any(not isinstance(obj, (BodyObject, ConstructionFeature, DatumPlaneObject, SketchSourceObject, CurveObject)) for obj in objects):
-            raise ValueError("Cette commande accepte uniquement corps, esquisses et fonctions de construction.")
+            raise ValueError(tr("Cette commande accepte uniquement corps, esquisses et fonctions de construction."))
         if remove & {obj.id for obj in objects}:
-            raise ValueError("Un objet ne peut être supprimé et remplacé simultanément.")
+            raise ValueError(tr("Un objet ne peut être supprimé et remplacé simultanément."))
         for key in remove:
             if not isinstance(self.objects[key], (BodyObject, ConstructionFeature, DatumPlaneObject)):
-                raise ValueError("Suppression réservée aux objets de construction.")
+                raise ValueError(tr("Suppression réservée aux objets de construction."))
         candidate = {key: obj for key, obj in self.objects.items() if key not in remove}
         for obj in objects:
             old = self.objects.get(obj.id)
             if old is not None and isinstance(old, (BodyObject, ConstructionFeature)) and type(old) is not type(obj):
-                raise ValueError("Le type d'un objet de construction doit être conservé.")
+                raise ValueError(tr("Le type d'un objet de construction doit être conservé."))
             if isinstance(old, BodyObject) and (old.source_shape is not obj.source_shape or old.source_kind != obj.source_kind):
-                raise ValueError("La base statique d'un corps est immuable.")
+                raise ValueError(tr("La base statique d'un corps est immuable."))
             if old is not None and not isinstance(old, BodyObject) and type(old) is not SceneObject and type(old) is not type(obj):
-                raise ValueError("Un objet d'un autre plugin ne peut pas devenir une fonction.")
+                raise ValueError(tr("Un objet d'un autre plugin ne peut pas devenir une fonction."))
             if old is not None and type(old) is SceneObject and (old.kind is not ObjectType.BODY or not isinstance(obj, BodyObject)):
-                raise ValueError("Seul un corps statique peut être adopté.")
+                raise ValueError(tr("Seul un corps statique peut être adopté."))
             if type(old) is SceneObject and (obj.source_shape is not old.shape or obj.source_kind is None):
-                raise ValueError("L'adoption doit conserver explicitement la B-Rep de base originale.")
+                raise ValueError(tr("L'adoption doit conserver explicitement la B-Rep de base originale."))
             candidate[obj.id] = obj
         from .core.history_position import insertion_candidate
         candidate = insertion_candidate(self, candidate)
@@ -289,7 +290,7 @@ class Document(QObject):
                 for source, contours in obj.profile_sections:
                     sketch = candidate.get(source.sketch_id)
                     if isinstance(sketch, SketchSourceObject) and set(contours) - set(sketch.profile_source_ids):
-                        raise ValueError("La sélection de contours référence une entité source absente de l'esquisse.")
+                        raise ValueError(tr("La sélection de contours référence une entité source absente de l'esquisse."))
         new_variables = self.variables if variables is None else tuple(variables)
         from .core.configurations import stage_edits
         candidate, new_variables, configuration_state = stage_edits(self, candidate, new_variables, scope or self.parameter_scope)
@@ -338,7 +339,7 @@ class Document(QObject):
         objects = tuple(objects)
         ids = {o.id for o in objects}
         if len(ids) != len(objects) or ids.intersection(self.objects) or any(not isinstance(o, SceneObject) for o in objects):
-            raise ValueError("Le graphe à insérer exige des objets et UUID nouveaux distincts.")
+            raise ValueError(tr("Le graphe à insérer exige des objets et UUID nouveaux distincts."))
         candidate = {**self.objects, **{o.id: o for o in objects}}
         if self.variables or any(o.expressions for o in candidate.values()):
             from .core.parameters import prepare
@@ -359,7 +360,7 @@ class Document(QObject):
         ids = set(object_ids)
         if not ids <= self.objects.keys() or any(self.objects[k].kind is ObjectType.REFERENCE_PLANE
                 and not isinstance(self.objects[k], DatumPlaneObject) for k in ids):
-            raise ValueError("Sélection à retirer invalide ou contenant un plan de référence global.")
+            raise ValueError(tr("Sélection à retirer invalide ou contenant un plan de référence global."))
         candidate = {k: o for k, o in self.objects.items() if k not in ids}
         if self.variables or any(o.expressions for o in self.objects.values()):
             from .core.parameters import prepare
@@ -432,9 +433,9 @@ class Document(QObject):
         ids = set(self.objects)
         for obj in objects:
             if not isinstance(obj, SceneObject) or obj.kind is not ObjectType.BODY:
-                raise ValueError("Seuls les corps peuvent être insérés en lot.")
+                raise ValueError(tr("Seuls les corps peuvent être insérés en lot."))
             if obj.id in ids:
-                raise ValueError("Identifiant d’objet dupliqué.")
+                raise ValueError(tr("Identifiant d’objet dupliqué."))
             ids.add(obj.id)
         from .core.body_history import validate_graph
         validate_graph({**self.objects, **{obj.id: obj for obj in objects}})
@@ -469,7 +470,7 @@ class Document(QObject):
         self.history._check_idle(allow_transaction=True)
         ids = set(object_ids)
         if not ids or any(self.objects[key].kind is not ObjectType.BODY for key in ids):
-            raise ValueError("Sélectionnez au moins un corps à isoler.")
+            raise ValueError(tr("Sélectionnez au moins un corps à isoler."))
         self.set_visibilities({key: key in ids for key in self.objects}, title="Isoler les corps sélectionnés")
 
     def set_transparencies(self, changes):
@@ -477,9 +478,9 @@ class Document(QObject):
         changes = dict(changes)
         for key, value in changes.items():
             if self.objects[key].kind is not ObjectType.BODY:
-                raise ValueError("La transparence modifiable est réservée aux corps.")
+                raise ValueError(tr("La transparence modifiable est réservée aux corps."))
             if type(value) not in (int, float) or not isfinite(value) or not 0 <= value <= 1:
-                raise ValueError("La transparence doit être un nombre fini entre 0 et 1.")
+                raise ValueError(tr("La transparence doit être un nombre fini entre 0 et 1."))
         changes = {key: float(value) for key, value in changes.items() if self.objects[key].transparency != value}
         if changes:
             self.history.execute(SetTransparency(self, changes))
@@ -489,9 +490,9 @@ class Document(QObject):
         changes = dict(changes)
         for key, material in changes.items():
             if self.objects[key].kind is not ObjectType.BODY:
-                raise ValueError('Sélectionnez des corps solides pour affecter un matériau.')
+                raise ValueError(tr('Sélectionnez des corps solides pour affecter un matériau.'))
             if material is not None and type(material) is not Material:
-                raise ValueError('Matériau physique invalide.')
+                raise ValueError(tr('Matériau physique invalide.'))
         changes = {key: value for key, value in changes.items() if self.objects[key].material != value}
         if changes:
             self.history.execute(SetMaterials(self, changes))
@@ -501,16 +502,16 @@ class Document(QObject):
         self.history._check_idle(allow_transaction=True)
         from .core.feature_objects import BodyObject
         if isinstance(self.objects[object_id], BodyObject):
-            raise ValueError("La forme d'un corps paramétrique est un résultat dérivé, pas une source modifiable.")
+            raise ValueError(tr("La forme d'un corps paramétrique est un résultat dérivé, pas une source modifiable."))
         if self._objects[object_id].kind is ObjectType.FEATURE:
-            raise ValueError("Un objet logique se modifie par replace_feature, sans B-Rep.")
+            raise ValueError(tr("Un objet logique se modifie par replace_feature, sans B-Rep."))
         self.history.execute(ReplaceShape(self, object_id, shape))
 
     def replace_feature(self, obj: SceneObject, *, title="Modifier la fonction"):
         """Replace validated plugin data in the common undo stack, not its AIS cache."""
         self.history._check_idle(allow_transaction=True)
         if not isinstance(obj, SceneObject):
-            raise TypeError("Un instantané documentaire est requis.")
+            raise TypeError(tr("Un instantané documentaire est requis."))
         previous = self._objects[obj.id]
         from .core.feature_objects import ConstructionFeature, SketchSourceObject
         from .core.reference_objects import DatumPlaneObject
@@ -523,7 +524,7 @@ class Document(QObject):
         datum = isinstance(obj, DatumPlaneObject) and isinstance(previous, DatumPlaneObject)
         if (not datum and (obj.kind is not ObjectType.FEATURE or previous.kind is not ObjectType.FEATURE)
                 or type(previous) is not type(obj)):
-            raise ValueError("Le remplacement exige le même type de fonction et le même UUID.")
+            raise ValueError(tr("Le remplacement exige le même type de fonction et le même UUID."))
         if obj != previous:
             validate_graph({**self.objects, obj.id: obj})
             self.history.execute(ReplaceFeature(self, previous, obj, title))

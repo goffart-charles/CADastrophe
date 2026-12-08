@@ -1,4 +1,5 @@
 """Non-destructive measurements through the public plugin/selection API only."""
+from cadastrophe.plugin_api import tr
 from functools import partial
 from pathlib import Path
 
@@ -16,7 +17,7 @@ class MeasurementsPlugin:
         self.context = context
         self.panel = None
         self.status = context.register_status("edge_length")
-        self.status.setAccessibleName("Mesure de l’arête sélectionnée")
+        self.status.setAccessibleName(tr("Mesure de l’arête sélectionnée"))
         self.status_timer = QTimer(self.status)
         self.status_timer.setSingleShot(True)
         self.status_timer.setInterval(60)
@@ -59,10 +60,10 @@ class MeasurementsPlugin:
             except MeasurementError:
                 radius = None
             if radius is not None:
-                self.status.setText("Diamètre : " + services.display_units.format_length(2*radius.value))
+                self.status.setText(tr("Diamètre : ") + services.display_units.format_length(2*radius.value))
             else:
                 result = measure("length", [item.shape])
-                self.status.setText("Longueur : " + result.formatted(services.display_units))
+                self.status.setText(tr("Longueur : ") + result.formatted(services.display_units))
         except MeasurementError:
             pass
 

@@ -3,6 +3,7 @@
 The surrounding construction frame is temporary; faces touching it are excluded.
 Region identities are derived from source UUIDs and split curve parameters.
 """
+from cadastrophe.plugin_api import tr
 from dataclasses import replace
 from functools import lru_cache
 from uuid import uuid5, NAMESPACE_URL
@@ -40,7 +41,7 @@ def arrangement(sketch, tolerance=1e-7):
     from OCC.Core.BRepClass import BRepClass_FaceClassifier
     from OCC.Core.TopAbs import TopAbs_IN
     if len(sketch.profile_entities) > MAX_CURVES:
-        raise ValueError("Trop de courbes pour l’analyse locale (512 maximum).")
+        raise ValueError(tr("Trop de courbes pour l’analyse locale (512 maximum)."))
     if sketch.constraints:
         from .solver import diagnose
         state = diagnose(sketch)
@@ -50,7 +51,7 @@ def arrangement(sketch, tolerance=1e-7):
     sources = [(e, curve, span) for e in sorted(sketch.profile_entities, key=lambda e: e.id) if type(e) is not Point
                for span, curve in enumerate(profile_edges(sketch, e) if type(e) is Spline else (entity_shape(sketch, e),))]
     if not sources:
-        raise ValueError("Aucune courbe à analyser.")
+        raise ValueError(tr("Aucune courbe à analyser."))
     text_masks = _text_masks(sketch, tolerance)
     points = []
     for e, _, _ in sources:
@@ -84,7 +85,7 @@ def arrangement(sketch, tolerance=1e-7):
     splitter.SetFuzzyValue(tolerance)
     splitter.Build()
     if not splitter.IsDone():
-        raise ValueError("Impossible de subdiviser ces courbes planes.")
+        raise ValueError(tr("Impossible de subdiviser ces courbes planes."))
     lineage = []
     for entity, original, span in sources:
         modified = [topods.Edge(s) for s in splitter.Modified(original) if s.ShapeType() == TopAbs_EDGE]
@@ -98,7 +99,7 @@ def arrangement(sketch, tolerance=1e-7):
             edge = topods.Edge(explorer.Current())
             ids = [part for source, part in lineage if source.IsSame(edge)]
             if not ids:
-                raise ValueError("Une frontière de zone a perdu ses références sources.")
+                raise ValueError(tr("Une frontière de zone a perdu ses références sources."))
             parts.append(key("edge", ids))
             explorer.Next()
         return tuple(sorted(parts))
@@ -120,7 +121,7 @@ def arrangement(sketch, tolerance=1e-7):
         if exterior:
             continue
         if not BRepCheck_Analyzer(face, True).IsValid():
-            raise ValueError("Une zone construite par les nouvelles courbes est invalide.")
+            raise ValueError(tr("Une zone construite par les nouvelles courbes est invalide."))
         properties = GProp_GProps()
         brepgprop.SurfaceProperties(face, properties, 1e-10)
         surface = properties.Mass()
@@ -148,9 +149,9 @@ def arrangement(sketch, tolerance=1e-7):
         contours.append(Contour(identity, tuple(EdgeUse(p) for p in outer_parts), surface+hole_area))
         regions.append(FaceRegion(identity, tuple(holes), face, surface))
         if len(regions) > 2048:
-            raise ValueError("Trop de zones dans cette esquisse.")
+            raise ValueError(tr("Trop de zones dans cette esquisse."))
     if not regions:
-        raise ValueError("L’esquisse ne contient aucune zone fermée.")
+        raise ValueError(tr("L’esquisse ne contient aucune zone fermée."))
     return NativeFaces(tuple(sorted(regions, key=lambda r: r.id)), tolerance), tuple(sorted(contours, key=lambda c: c.id))
 
 

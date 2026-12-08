@@ -1,4 +1,5 @@
 """Smart Dimension gesture lifecycle, independent of Qt, OCCT and documents."""
+from cadastrophe.plugin_api import tr
 from enum import Enum, auto
 
 
@@ -24,7 +25,7 @@ class DimensionState:
             return False
         proposed = [r for r in self.refs if r != ref] if ref in self.refs else [*self.refs, ref]
         if len(proposed) > 2 or (len(proposed) == 2 and not compatible(proposed)):
-            raise ValueError("Sélection incompatible : choisir au plus deux références compatibles. Échap retire la dernière.")
+            raise ValueError(tr("Sélection incompatible : choisir au plus deux références compatibles. Échap retire la dernière."))
         self.refs = proposed
         self.phase = Phase.SELECTING
         return True

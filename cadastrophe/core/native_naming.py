@@ -5,6 +5,7 @@ An edge/vertex is named by its incident named faces. Existing split references
 remain ambiguous; an explicit face pick may refine its named neighborhood.
 Neither path selects the first result or the nearest face.
 """
+from cadastrophe.i18n import tr
 from dataclasses import dataclass, field, replace
 from hashlib import sha256
 from .topology_refs import TopologyReference
@@ -128,17 +129,17 @@ def _boundary_certificate(shape, face, topology):
             if any(edge.IsSame(e) for e in subshapes(neighbor, "Edge")):
                 labels = topology.labels(neighbor, "Face")
                 if not labels:
-                    raise ValueError("Le voisinage de cette face ne possède pas de noms persistants complets.")
+                    raise ValueError(tr("Le voisinage de cette face ne possède pas de noms persistants complets."))
                 names.update(labels)
         if not names:
-            raise ValueError("Le voisinage de cette face ne permet pas une référence persistante unique.")
+            raise ValueError(tr("Le voisinage de cette face ne permet pas une référence persistante unique."))
         boundaries.append(tuple(sorted(names)))
     return "@boundary:" + json.dumps(sorted(boundaries), separators=(",", ":"))
 
 
 def capture(shape, part, kind, topology=None):
     if not any(part.IsSame(p) for p in subshapes(shape, kind)):
-        raise ValueError("La référence n’appartient pas à cet état producteur.")
+        raise ValueError(tr("La référence n’appartient pas à cet état producteur."))
     labels = topology.labels(part, kind) if topology is not None else ()
     ref = TopologyReference(kind, labels, descriptor(part, kind))
     try:
@@ -165,10 +166,10 @@ def resolve(shape, ref, topology=None):
     parts = subshapes(shape, ref.kind)
     if ref.labels:
         if topology is None:
-            raise ValueError("Référence topologique perdue : historique du producteur indisponible.")
+            raise ValueError(tr("Référence topologique perdue : historique du producteur indisponible."))
         certificates = tuple(label for label in ref.labels if label.startswith("@boundary:"))
         if len(certificates) > 1 or certificates and (ref.kind != "Face" or len(certificates) == len(ref.labels)):
-            raise ValueError("Certificat de référence topologique invalide.")
+            raise ValueError(tr("Certificat de référence topologique invalide."))
         expected = set(ref.labels) - set(certificates)
         candidates = [(p, tuple(set(labels) for labels in (
             topology.labels(p, ref.kind), topology.labels(p, ref.kind, legacy=True),
@@ -200,13 +201,13 @@ def resolve(shape, ref, topology=None):
                 matches.append(part)
         if len(matches) == 1 and not any(p.IsSame(matches[0]) and expected in names for p, names in candidates):
             if ref.kind != "Edge" or not topology.face_patches or expected not in _edge_patch_names(shape, matches[0], topology):
-                raise ValueError("Référence topologique ambiguë après fusion des provenances ; réassociation nécessaire.")
+                raise ValueError(tr("Référence topologique ambiguë après fusion des provenances ; réassociation nécessaire."))
     else:
         matches = [p for p in parts if len(ref.geometry) == len(descriptor(p, ref.kind))
                    and max(abs(a-b) for a, b in zip(ref.geometry, descriptor(p, ref.kind))) < 1e-7]
     if len(matches) != 1:
         what = "perdue" if not matches else "ambiguë"
-        raise ValueError(f"Référence topologique {what} : {ref.kind} du producteur ; réassociation nécessaire.")
+        raise ValueError(tr('Référence topologique {0} : {1} du producteur ; réassociation nécessaire.', what, ref.kind))
     return matches[0]
 
 
@@ -278,7 +279,7 @@ def isolated_input(shape, topology, trace=None):
     from OCC.Core.BRepBuilderAPI import BRepBuilderAPI_Copy
     copier = BRepBuilderAPI_Copy(shape, True, False)
     if not copier.IsDone() or copier.Shape().IsNull():
-        raise ValueError("Impossible d'isoler la B-Rep source du calcul.")
+        raise ValueError(tr("Impossible d'isoler la B-Rep source du calcul."))
     copied = copier.Shape()
     names = NamedTopology(tuple((label, copier.ModifiedShape(face)) for label, face in topology.faces),
                           tuple((label, copier.ModifiedShape(face)) for label, face in topology.legacy_faces),
@@ -322,7 +323,7 @@ class NamingTrace:
                 # through all three samples without containing this edge.
                 common = build_boolean(BRepAlgoAPI_Common, edge, source)
                 if not common.IsDone():
-                    raise ValueError("Impossible de vérifier la provenance d'une arête du profil.")
+                    raise ValueError(tr("Impossible de vérifier la provenance d'une arête du profil."))
                 overlap = GProp_GProps()
                 brepgprop.LinearProperties(common.Shape(), overlap)
                 if length > 0 and abs(length-overlap.Mass()) <= max(1e-7, length*1e-10):

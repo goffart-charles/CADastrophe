@@ -1,4 +1,5 @@
 """Pure measurement geometry shared by interactive dimensions and annotations."""
+from cadastrophe.plugin_api import tr
 from math import hypot, atan2
 
 from .constraints import point
@@ -12,7 +13,7 @@ def angle_geometry(sketch, refs):
     eu, ev = b.end.u-b.start.u, b.end.v-b.start.v
     det = du*ev-dv*eu
     if abs(det) <= 1e-10*hypot(du,dv)*hypot(eu,ev):
-        raise ValueError("Deux lignes parallèles ne définissent pas de cote angulaire.")
+        raise ValueError(tr("Deux lignes parallèles ne définissent pas de cote angulaire."))
     t = ((b.start.u-a.start.u)*ev-(b.start.v-a.start.v)*eu)/det
     center = Vec2(a.start.u+t*du, a.start.v+t*dv)
     first_sign, second_sign = (-1 if r.part == "start" else 1 for r in refs)

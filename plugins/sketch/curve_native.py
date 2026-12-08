@@ -1,4 +1,5 @@
 """Exact native ellipse and cubic B-spline edges, built on demand."""
+from cadastrophe.plugin_api import tr
 from math import cos, sin
 from .model import Ellipse, Spline
 
@@ -38,9 +39,9 @@ def edge(sketch, entity):
             curve = Geom_BSplineCurve(poles, knots, mults, degree, False)
         maker = BRepBuilderAPI_MakeEdge(curve)
     else:
-        raise ValueError("Courbe avancée inconnue.")
+        raise ValueError(tr("Courbe avancée inconnue."))
     if not maker.IsDone():
-        raise ValueError("Impossible de construire cette courbe avec ces paramètres.")
+        raise ValueError(tr("Impossible de construire cette courbe avec ces paramètres."))
     return maker.Edge()
 
 

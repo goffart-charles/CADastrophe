@@ -1,4 +1,5 @@
 """Convert shaped Qt glyph outlines to portable, exact sketch primitives."""
+from cadastrophe.plugin_api import tr
 from math import cos, sin
 from dataclasses import replace
 
@@ -8,9 +9,9 @@ from .model import Segment, Spline, Vec2, new_id
 
 def text_entities(text, family, height, position=Vec2(0, 0), rotation=0.):
     if not text.strip() or len(text) > 100:
-        raise ValueError("Saisissez un texte de 1 à 100 caractères visibles.")
+        raise ValueError(tr("Saisissez un texte de 1 à 100 caractères visibles."))
     if not 1e-6 < height <= 1e6:
-        raise ValueError("La hauteur des contours doit être positive.")
+        raise ValueError(tr("La hauteur des contours doit être positive."))
     font = QFont(family)
     font.setPixelSize(1000)
     font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
@@ -18,7 +19,7 @@ def text_entities(text, family, height, position=Vec2(0, 0), rotation=0.):
     path.addText(0., 0., font, text)
     bounds = path.boundingRect()
     if bounds.height() <= 0:
-        raise ValueError("Cette police ne fournit pas de contours pour ce texte.")
+        raise ValueError(tr("Cette police ne fournit pas de contours pour ce texte."))
     scale = height/bounds.height()
     def point(element):
         x, y = (element.x-bounds.left())*scale, (bounds.bottom()-element.y)*scale
@@ -42,13 +43,13 @@ def text_entities(text, family, height, position=Vec2(0, 0), rotation=0.):
             current = end
             i += 2
         else:
-            raise ValueError("Contour de caractère non pris en charge.")
+            raise ValueError(tr("Contour de caractère non pris en charge."))
         if len(result) > 512:
-            raise ValueError("Le texte dépasse 512 courbes ; raccourcissez-le ou changez de police.")
+            raise ValueError(tr("Le texte dépasse 512 courbes ; raccourcissez-le ou changez de police."))
         i += 1
     if current is not None and current != start:
         result.append(Segment(current, start))
     if not result:
-        raise ValueError("Le texte ne contient aucun contour.")
+        raise ValueError(tr("Le texte ne contient aucun contour."))
     group = new_id()
     return tuple(replace(e, text_group=group) for e in result)

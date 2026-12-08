@@ -1,4 +1,5 @@
 """Atomic recovery generations, separate from user files and document history."""
+from cadastrophe.i18n import tr
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from functools import partial
@@ -42,13 +43,13 @@ def default_recovery_directory():
 
 def _uuid(value):
     if type(value) is not str or str(UUID(value)) != value:
-        raise RecoveryError("UUID de récupération invalide.")
+        raise RecoveryError(tr("UUID de récupération invalide."))
     return value
 
 
 def _digest(path):
     if path.is_symlink() or path.stat().st_size > MAX_TOTAL + MAX_MANIFEST + 16 * 1024 * 1024:
-        raise RecoveryError("Copie de récupération invalide ou trop volumineuse.")
+        raise RecoveryError(tr("Copie de récupération invalide ou trop volumineuse."))
     digest = sha256()
     with path.open("rb") as stream:
         for block in iter(lambda: stream.read(1024 * 1024), b""):
@@ -59,7 +60,7 @@ def _digest(path):
 def _write_record(path, data):
     payload = json.dumps(data, ensure_ascii=False, allow_nan=False)
     if len(payload.encode("utf-8")) > 32 * 1024 or (data["original_path"] is not None and len(data["original_path"]) > 4096):
-        raise RecoveryError("Notice de récupération trop volumineuse.")
+        raise RecoveryError(tr("Notice de récupération trop volumineuse."))
     temporary = None
     try:
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
@@ -97,7 +98,7 @@ class RecoveryService(QObject):
 
     def configure(self, enabled, minutes):
         if type(enabled) is not bool or type(minutes) is not int or not 1 <= minutes <= 60:
-            raise ValueError("Intervalle de sauvegarde automatique attendu entre 1 et 60 minutes.")
+            raise ValueError(tr("Intervalle de sauvegarde automatique attendu entre 1 et 60 minutes."))
         self.enabled = enabled
         self.timer.stop()
         self.timer.setInterval(minutes * 60_000)
@@ -149,7 +150,7 @@ class RecoveryService(QObject):
             session.mkdir()
             lock = self._lock(session)
             if lock is None:
-                raise RecoveryError("Impossible de verrouiller la session de sauvegarde.")
+                raise RecoveryError(tr("Impossible de verrouiller la session de sauvegarde."))
             self._locks[session] = lock
             self.session_path = session
 
@@ -158,35 +159,35 @@ class RecoveryService(QObject):
         session = path.parent
         if (self.directory is None or session.parent not in self._directories() or session.parent.is_symlink() or session.is_symlink()
                 or path.is_symlink() or path.suffix != ".json"):
-            raise RecoveryError("Emplacement de récupération invalide.")
+            raise RecoveryError(tr("Emplacement de récupération invalide."))
         _uuid(session.name)
         _uuid(path.stem)
         if path.stat().st_size > 32 * 1024:
-            raise RecoveryError("Notice de récupération trop volumineuse.")
+            raise RecoveryError(tr("Notice de récupération trop volumineuse."))
         data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_keys)
         fields = {"format", "schema_version", "document_id", "name", "original_path", "saved_at", "snapshot", "sha256"}
         if type(data) is not dict or set(data) != fields or data["format"] != "cadastrophe.recovery":
-            raise RecoveryError("Notice de récupération invalide.")
+            raise RecoveryError(tr("Notice de récupération invalide."))
         if type(data["schema_version"]) is not int or data["schema_version"] != 1:
-            raise RecoveryError("Version de récupération non prise en charge.")
+            raise RecoveryError(tr("Version de récupération non prise en charge."))
         if _uuid(data["document_id"]) != path.stem:
-            raise RecoveryError("Identité de récupération incohérente.")
+            raise RecoveryError(tr("Identité de récupération incohérente."))
         if type(data["name"]) is not str or not data["name"].strip():
-            raise RecoveryError("Nom de récupération invalide.")
+            raise RecoveryError(tr("Nom de récupération invalide."))
         if data["original_path"] is not None and (type(data["original_path"]) is not str or len(data["original_path"]) > 4096):
-            raise RecoveryError("Chemin d’origine invalide.")
+            raise RecoveryError(tr("Chemin d’origine invalide."))
         snapshot = data["snapshot"]
         if type(snapshot) is not str:
-            raise RecoveryError("Nom de copie de récupération invalide.")
+            raise RecoveryError(tr("Nom de copie de récupération invalide."))
         suffix = Path(snapshot).suffix
         if suffix != EXTENSION or snapshot != f"{_uuid(snapshot.removesuffix(suffix))}{suffix}":
-            raise RecoveryError("Nom de copie de récupération invalide.")
+            raise RecoveryError(tr("Nom de copie de récupération invalide."))
         when = datetime.fromisoformat(data["saved_at"])
         if when.utcoffset() is None or when.utcoffset().total_seconds() != 0:
-            raise RecoveryError("Date de récupération invalide.")
+            raise RecoveryError(tr("Date de récupération invalide."))
         digest = data["sha256"]
         if type(digest) is not str or len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
-            raise RecoveryError("Empreinte de récupération invalide.")
+            raise RecoveryError(tr("Empreinte de récupération invalide."))
         return RecoveryEntry(path, data["document_id"], data["name"], data["original_path"],
                              data["saved_at"], snapshot, digest)
 
@@ -265,23 +266,23 @@ class RecoveryService(QObject):
         current = self._read_entry(entry.record_path)
         lock = self._lock(current.record_path.parent)
         if lock is None:
-            raise RecoveryError("Cette copie appartient à une autre instance encore ouverte.")
+            raise RecoveryError(tr("Cette copie appartient à une autre instance encore ouverte."))
         self._locks[current.record_path.parent] = lock
         if self._read_entry(entry.record_path) != entry:
-            raise RecoveryError("La copie de récupération a changé ; actualisez la liste.")
+            raise RecoveryError(tr("La copie de récupération a changé ; actualisez la liste."))
 
     def restore(self, entry):
         if self.documents.blocked:
-            raise RecoveryError("Terminez l’opération documentaire avant de récupérer une copie.")
+            raise RecoveryError(tr("Terminez l’opération documentaire avant de récupérer une copie."))
         if any(document.id == entry.document_id for document in self.documents.documents):
-            raise RecoveryError("Ce document est déjà ouvert. Fermez-le avant de récupérer cette copie.")
+            raise RecoveryError(tr("Ce document est déjà ouvert. Fermez-le avant de récupérer cette copie."))
         try:
             self._claim(entry)
             if _digest(entry.snapshot_path) != entry.sha256:
-                raise RecoveryError("Copie de récupération corrompue : empreinte différente.")
+                raise RecoveryError(tr("Copie de récupération corrompue : empreinte différente."))
             document = load_document(entry.snapshot_path, registry=self.registry)
             if document.id != entry.document_id:
-                raise RecoveryError("Identité de la copie de récupération incohérente.")
+                raise RecoveryError(tr("Identité de la copie de récupération incohérente."))
             document.mark_recovered()
             self.documents.add(document)
             self._sources[document.id] = entry
@@ -296,7 +297,7 @@ class RecoveryService(QObject):
 
     def discard(self, entry):
         if entry in self._sources.values():
-            raise RecoveryError("Enregistrez ou fermez d’abord le document récupéré.")
+            raise RecoveryError(tr("Enregistrez ou fermez d’abord le document récupéré."))
         try:
             self._delete_entry(entry)
         except (OSError, ValueError, TypeError, DocumentFileError) as exc:

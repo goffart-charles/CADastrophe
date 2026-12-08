@@ -1,4 +1,5 @@
 """Arithmetic input shared by unit-aware lengths, angles and recipe counts."""
+from cadastrophe.i18n import tr
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QValidator
 from PySide6.QtWidgets import QCompleter, QSpinBox, QMenu, QToolButton
@@ -28,8 +29,8 @@ class EquationInput:
         if not hasattr(self, "equation_button"):
             self.equation_button = QToolButton(self)
             self.equation_button.setText("ƒx")
-            self.equation_button.setToolTip("Insérer une variable · saisir = pour écrire une équation")
-            self.equation_button.setAccessibleName("Variables disponibles")
+            self.equation_button.setToolTip(tr("Insérer une variable · saisir = pour écrire une équation"))
+            self.equation_button.setAccessibleName(tr("Variables disponibles"))
             self.equation_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             self.equation_button.clicked.connect(self._variables_menu)
             self.lineEdit().textEdited.connect(self._equation_edited)
@@ -69,7 +70,7 @@ class EquationInput:
 
     def _indicate(self):
         self.equation_button.setStyleSheet("color: #348dd8; font-weight: bold;" if self._formula else "")
-        self.setToolTip(self._formula.text if self._formula else "Valeur numérique ou expression commençant par =")
+        self.setToolTip(self._formula.text if self._formula else tr("Valeur numérique ou expression commençant par ="))
 
     def _equation_edited(self, text):
         text = text.removesuffix(self.suffix()).strip() if hasattr(self, "suffix") else text.strip()
@@ -95,9 +96,9 @@ class EquationInput:
             action = menu.addAction(f"{variable.name} — {values.get(variable.id, 0):g} {unit}")
             action.triggered.connect(lambda _, name=variable.name: self._insert_variable(name))
         if not self.equation_document.variables:
-            menu.addAction("Aucune variable définie").setEnabled(False)
+            menu.addAction(tr("Aucune variable définie")).setEnabled(False)
         menu.addSeparator()
-        action = menu.addAction("Variables et équations…")
+        action = menu.addAction(tr("Variables et équations…"))
         action.triggered.connect(lambda: self._open_manager())
         menu.exec(self.equation_button.mapToGlobal(self.equation_button.rect().bottomLeft()))
 
@@ -176,9 +177,9 @@ class EquationInput:
         value = values[key]
         displayed = value/self.equation_scale
         if isinstance(self, QSpinBox) and not float(displayed).is_integer():
-            raise ExpressionError("Un entier est requis.")
+            raise ExpressionError(tr("Un entier est requis."))
         if not self.minimum() <= displayed <= self.maximum():
-            raise ExpressionError("Résultat hors des limites du paramètre.")
+            raise ExpressionError(tr("Résultat hors des limites du paramètre."))
         self._equation_error = ""
         self._bound_formula = expression
         return int(displayed) if isinstance(self, QSpinBox) else displayed
