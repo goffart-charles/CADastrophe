@@ -1,5 +1,5 @@
 """Versioned parameter bytes, not source documents, native owners or supports."""
-from cadastrophe.plugin_api import tr
+from cadastrophe.i18n import tr
 from dataclasses import replace
 import json
 

@@ -1,5 +1,5 @@
 """Strict E1 entity parameters shared by project persistence and E4 clipboard."""
-from cadastrophe.plugin_api import tr
+from cadastrophe.i18n import tr
 from dataclasses import replace
 from .model import Arc, Circle, Point, Segment, Vec2, Ellipse, Spline
 

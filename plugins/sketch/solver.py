@@ -3,7 +3,7 @@
 Only NumPy is needed. No Qt, OCCT, documents, mutation or rendering. Rank is a
 local numerical estimate, never a certificate of global rigidity/redundancy.
 """
-from cadastrophe.plugin_api import tr
+from cadastrophe.i18n import tr
 from dataclasses import dataclass, replace
 from math import cos, sin, pi, atan2
 from time import perf_counter

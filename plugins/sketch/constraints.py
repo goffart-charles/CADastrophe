@@ -1,5 +1,5 @@
 """Persistent, immutable geometric constraints; no GUI or native geometry."""
-from cadastrophe.plugin_api import tr
+from cadastrophe.i18n import tr
 from dataclasses import dataclass, field
 from math import pi
 

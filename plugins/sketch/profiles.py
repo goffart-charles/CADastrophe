@@ -1,5 +1,5 @@
 """Pure, bounded closed-contour analysis. Does not heal or mutate the sketch."""
-from cadastrophe.plugin_api import tr
+from cadastrophe.i18n import tr
 from dataclasses import dataclass,replace
 from math import floor, isfinite, ulp
 from time import perf_counter

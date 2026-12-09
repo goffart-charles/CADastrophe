@@ -5,7 +5,7 @@ Independent endpoints are parameters, not implicit coincident constraints.
 """
 from __future__ import annotations
 
-from cadastrophe.plugin_api import tr
+from cadastrophe.i18n import tr
 from dataclasses import dataclass, field, replace
 from math import cos, hypot, isfinite, pi, sin
 from struct import unpack_from

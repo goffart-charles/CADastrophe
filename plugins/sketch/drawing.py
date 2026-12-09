@@ -3,7 +3,7 @@
 Arc convention: center, start, end direction; CCW in the support's U/V frame.
 An accepted candidate is advanced only AFTER the document commit succeeds.
 """
-from cadastrophe.plugin_api import tr
+from cadastrophe.i18n import tr
 from math import atan2, hypot, pi
 
 from .model import Arc, Circle, Entity, Point, Segment, Vec2, new_id

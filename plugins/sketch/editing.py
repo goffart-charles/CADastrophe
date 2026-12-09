@@ -1,5 +1,5 @@
 """Pure E4 transformations. UUIDs/types survive edits; no implicit constraints."""
-from cadastrophe.plugin_api import tr
+from cadastrophe.i18n import tr
 from dataclasses import replace
 from math import atan2, hypot, pi
 
