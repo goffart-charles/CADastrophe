@@ -26,14 +26,30 @@ def accept_value(session, value):
 
 @pytest.mark.parametrize('name', ['XY', 'XZ', 'YZ'])
 def test_origin_is_a_native_dimension_reference_and_stays_fixed(system, name):
+    from OCC.Core.Graphic3d import Graphic3d_ZLayerId_Topmost
+
     session = begin(system, name)
     window, commands, model, _ = system
     point = model.Point(model.Vec2(20., 12.))
     commands.add_entity(session.document, session.object_id, point)
     choose(system, 'dimension')
+    tools = session.view_tools
+    before = session.document.history.count
+    move(system, (0., 0.))
+    hovered = tools.hover_ref
+    assert hovered.entity_id == session.object_id and hovered.part == "position"
+    marker = tools._origin_hover
+    assert marker is not None and session.surface.context.IsDisplayed(marker)
+    assert marker.ZLayer() == Graphic3d_ZLayerId_Topmost
+    assert "Origine de l’esquisse" in session.values.text()
+    assert not tools.refs and session.document.history.count == before
+    move(system, (20., 12.))
+    assert not tools.origin_hovered and not session.surface.context.IsDisplayed(marker)
+    assert "Origine de l’esquisse" not in session.values.text()
+    move(system, (0., 0.))
     click(system, (0., 0.))
     origin = session.view_tools.refs[0]
-    assert origin.entity_id == session.object_id and origin.part == 'position'
+    assert origin == hovered
     click(system, (20., 12.))
     move(system, (12., -12.))
     click(system, (12., -12.))

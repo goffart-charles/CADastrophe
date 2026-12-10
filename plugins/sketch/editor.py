@@ -637,6 +637,8 @@ class SketchEditSession:
             self.notice.set_message(self.error)
         if self.snap_result is not None:
             values.append(tr("Accrochage : {0}", tr(self.snap_result.label)))
+        if self.view_tools is not None and self.view_tools.origin_hovered:
+            values.append(tr("Origine de l’esquisse"))
         self.values.setText("\n".join(values))
 
     def report_error(self,message):

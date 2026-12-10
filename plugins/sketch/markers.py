@@ -51,6 +51,9 @@ def bitmap(kind, size, foreground=True):
             u,v = (x+.5)*12/size,(y+.5)*12/size
             if kind == "point":
                 on = (u-6)**2+(v-6)**2 <= 36
+            elif kind == "dimension_origin":
+                radius_squared = (u-6)**2+(v-6)**2
+                on = radius_squared <= 2 or 17 <= radius_squared <= 34
             elif kind == "selected_point":
                 on = True
             else:
@@ -66,6 +69,19 @@ def bitmap(kind, size, foreground=True):
 def point_aspect(color, ratio, *, selected=False, hover=False):
     size = max(1,round((7 if hover else 6 if selected else 5)*ratio))
     return Prs3d_PointAspect(color,size,size,bitmap("selected_point" if selected else "point",size))
+
+
+def dimension_origin_marker(position, ratio, theme):
+    """Fixed screen size; the ring stays distinct from ordinary point hover."""
+    size = max(1, round(20 * ratio))
+    rgb = (1., .62, .18) if theme == "dark" else (.76, .28, .03)
+    color = Quantity_Color(*rgb, Quantity_TOC_sRGB)
+    marker = AIS_Point(Geom_CartesianPoint(gp_Pnt(*position.tuple())))
+    marker.SetMarker(Aspect_TOM_USERDEFINED)
+    marker.Attributes().SetPointAspect(Prs3d_PointAspect(color, size, size, bitmap("dimension_origin", size)))
+    marker.SetInfiniteState(True)
+    marker.SetZLayer(Graphic3d_ZLayerId_Topmost)
+    return marker
 
 
 def relation_marker(kind, position, ratio, theme, selected=False):

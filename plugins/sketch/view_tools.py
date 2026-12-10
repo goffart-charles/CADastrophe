@@ -13,12 +13,12 @@ from .commands import set_constraints, place_constraint
 from .constraints import Constraint, Reference, DIMENSIONS, LABELS, point
 from .dimension_geometry import measure, label_position
 from .editing import control_points
-from .model import Point, Segment, Circle, Arc, Ellipse, Spline, new_id
+from .model import Point, Segment, Circle, Arc, Ellipse, Spline
 from .dimension_state import DimensionState, Phase
 from .dimension_geometry import angle_geometry
 from .dimension_value import AngleSpinBox
 from .presentation import SketchPresentation, HOVER
-from .markers import point_aspect, relation_icon
+from .markers import dimension_origin_marker, point_aspect, relation_icon
 
 
 class ViewTools:
@@ -41,6 +41,8 @@ class ViewTools:
         self._hover_external = None
         self._hover_shape = None
         self._body_hover = None
+        self._origin_hover = None
+        self._origin_style = None
         self.toolbar = QFrame(session.surface.widget)
         self.toolbar.setObjectName("sketchRelationToolbar")
         self.toolbar.setFrameShape(QFrame.Shape.StyledPanel)
@@ -73,7 +75,7 @@ class ViewTools:
 
     def name(self, ref):
         if ref.entity_id == self.sketch.id:
-            return "Origine de l’esquisse"
+            return tr("Origine de l’esquisse")
         sketch = self.working_sketch
         ext = next((e for e in sketch.external if e.geometry.id == ref.entity_id), None)
         if ext is not None:
@@ -172,10 +174,29 @@ class ViewTools:
     def clear_hover(self):
         self.hover_ref = None
         self.hover.clear()
+        self._clear_origin_hover()
         if self._body_hover is not None:
             self.session.surface.context.Remove(self._body_hover,False)
             self._body_hover = None
         self._hover_external = self._hover_shape = None
+
+    @property
+    def origin_hovered(self):
+        return self._origin_hover is not None
+
+    def _clear_origin_hover(self):
+        if self._origin_hover is not None:
+            self.session.surface.context.Remove(self._origin_hover, False)
+            self._origin_hover = self._origin_style = None
+
+    def _show_origin_hover(self):
+        surface = self.session.surface
+        style = (self.session.workplane.to_world(0., 0.), surface.pixel_ratio, surface.preferences.theme)
+        if style != self._origin_style:
+            self._clear_origin_hover()
+            self._origin_hover = dimension_origin_marker(*style)
+            surface.context.Display(self._origin_hover, 0, -1, False)
+            self._origin_style = style
 
     def update_hover(self, x, y, position):
         self._hover_external = self._hover_shape = None
@@ -191,6 +212,17 @@ class ViewTools:
                 self.session.surface.clear_detected()
                 return
             self.hover_ref = ref
+            if ref.entity_id == sketch.id and ref.part == "position":
+                if self._body_hover is not None:
+                    self.session.surface.context.Remove(self._body_hover, False)
+                    self._body_hover = None
+                if self.hover.entities:
+                    self.hover.clear()
+                self.session.surface.clear_detected()
+                self._show_origin_hover()
+                self.session.surface.invalidate()
+                return
+            self._clear_origin_hover()
             if self._hover_shape is not None:
                 from OCC.Core.AIS import AIS_Shape
                 from OCC.Core.Quantity import Quantity_Color, Quantity_TOC_sRGB
@@ -214,7 +246,7 @@ class ViewTools:
                     self._body_hover = None
                 e = sketch.entity(ref.entity_id)
                 if ref.part != "entity":
-                    e = Point(point(e,ref.part),id=new_id() if e.id == sketch.id else e.id)
+                    e = Point(point(e, ref.part), id=e.id)
                 obj = self.session.document.objects[self.session.object_id]
                 self.hover.update(replace(obj,sketch=sketch.independent((e,))),editing=True)
             self.session.surface.invalidate()
