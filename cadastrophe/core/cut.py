@@ -137,7 +137,7 @@ def cut_solid(base, tool, *, tolerance=1e-7, base_faces=None, trace=None, allow_
                 for final in final_faces:
                     if final.IsSame(descendant) and not any(final.IsSame(old) for old in preserved):
                         preserved.append(final)
-        from .circular_boundaries import certified_circular_cleanup
+        from .boundary_cleanup import certified_circular_cleanup
         from .planar_seams import certified_planar_cleanup
         accuracy = max(actual*1e-8, 64*ulp(actual), tolerance**3)
         planar, preserved, refinement = certified_planar_cleanup(

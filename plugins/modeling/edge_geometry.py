@@ -125,23 +125,30 @@ def apply_edges(shape, operation, parameters, *, with_base_faces=False, topology
                         if result_face.IsSame(survivor) and not any(result_face.IsSame(old) for old in base_faces):
                             base_faces.append(result_face)
         refined, refinement = result, None
-        if operation is Operation.CHAMFER:
-            # Meeting chamfer segments can create coplanar partitions of their own.
+        if trace is not None:
+            trace.operation(maker, (shape,), result)
+
+        def volume(candidate):
             from OCC.Core.BRepGProp import brepgprop
             from OCC.Core.GProp import GProp_GProps
-            from cadastrophe.core.planar_seams import certified_planar_cleanup
+            props = GProp_GProps()
+            brepgprop.VolumeProperties(candidate, props, True)
+            return props.Mass()
 
-            def volume(candidate):
-                props = GProp_GProps()
-                brepgprop.VolumeProperties(candidate, props, True)
-                return props.Mass()
+        if operation is Operation.CHAMFER:
+            # Meeting chamfer segments can create coplanar partitions of their own.
+            from cadastrophe.core.planar_seams import certified_planar_cleanup
 
             refined, base_faces, refinement = certified_planar_cleanup(
                 result, base_faces, solid_count=previous_count, volume=volume)
-        if trace is not None:
-            trace.operation(maker, (shape,), result)
-            if refinement is not None:
-                trace.operation(refinement, (result,), refined, preserve_boundaries=True)
+        else:
+            from cadastrophe.core.boundary_cleanup import certified_straight_cleanup
+
+            refined, base_faces, refinement = certified_straight_cleanup(
+                shape, maker, result, base_faces, solid_count=previous_count, volume=volume,
+                topology=trace.topology if trace is not None else None)
+        if trace is not None and refinement is not None:
+            trace.operation(refinement, (result,), refined, preserve_boundaries=True)
         return (refined, tuple(base_faces)) if with_base_faces else refined
     except RuntimeError as exc:
         raise ValueError(tr('Congé/chanfrein impossible : {0}', exc)) from exc

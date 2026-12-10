@@ -183,7 +183,7 @@ def test_cut_rejoins_only_an_intact_circular_boundary(cut_bottom):
     from OCC.Core.GeomAbs import GeomAbs_Circle
     from OCC.Core.TopoDS import topods
     from cadastrophe.core.boss import fuse_boss
-    from cadastrophe.core.circular_boundaries import restore_circular_boundaries
+    from cadastrophe.core.boundary_cleanup import restore_circular_boundaries
     from cadastrophe.core.feature_model import EvaluationResult, ResultStatus
     from cadastrophe.core.native_boolean import build_boolean
     from cadastrophe.core.native_naming import NamingTrace, capture, resolve, static_topology, subshapes

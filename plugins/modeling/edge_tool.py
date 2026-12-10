@@ -239,8 +239,13 @@ class EdgeSession:
             raise ValueError(tr("Le document source a changé."))
         base, params = self.base_shape(), self.parameters()
         if params != self._key:
+            previous = self.base_state()
+            trace = None
+            if self.operation is Operation.FILLET:
+                from cadastrophe.core.native_naming import NamingTrace
+                trace = NamingTrace(self.feature_id, previous)
             self._shape, self._base_faces = apply_edges(base, self.operation, params, with_base_faces=True,
-                                                       topology=self.base_state().topology)
+                                                        topology=previous.topology, trace=trace)
             self.commit_error = ""
             if self.feature:
                 self._final_results, self._final_prefixes = yield from preview_feature_steps(
